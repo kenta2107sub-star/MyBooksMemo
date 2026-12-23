@@ -326,7 +326,7 @@ final class MemoEntry {
     @Attribute(.unique) var id: UUID
     var date: Date          // Calendar.current.startOfDay(for:)で正規化した「日」の値。FR-03の1日1件判定・FR-07の同日ConversationLog検索に使用
     var contentItems: [String]  // FR-03：箇条書き形式の各項目（配列の各要素がSCR-06の入力フォーム1つに対応）。SwiftDataはString配列をそのまま属性として永続化できるため別モデル化しない。保存前に空文字（前後の空白のみを含む場合を含む）の要素を除外済みの状態でここに格納する。Gemini APIへ送信する際（FR-04・FR-05・FR-09）は各要素を改行で連結した1つの文字列として扱う
-    var dailyAdvice: String?  // FR-09：自動生成される「今日のアドバイス」。生成トリガー未発生・生成中・生成失敗はいずれもnilのまま（値の有無の2値のみを表す。状態の切り分けはUI側で行う）
+    var dailyAdvice: String?  // FR-09：自動生成される「今日のアドバイス」。未生成ならnil。作り直しの間と失敗時は以前の値を変えない（値の有無の2値のみを表す。状態の切り分けはUI側で行う）
     var book: Book?          // inverseは指定しない。削除はViewModelが明示的に行う
 
     init(id: UUID = UUID(), date: Date, contentItems: [String], dailyAdvice: String? = nil, book: Book? = nil) {

@@ -151,9 +151,9 @@ final class BookDetailViewModel {
     // MARK: - FR-09：今日のアドバイス（detailed_design.md 3-2）
 
     func adviceDisplayState(for memo: MemoEntry) -> AdviceDisplayState {
-        if let advice = memo.dailyAdvice { return .success(advice) }
+        // 作り直しの間と失敗時は、書き直す前の内容へのアドバイスが残っていても状態の方を見せる
         switch adviceStore.state(for: memo.id) {
-        case .idle: return .notTriggered
+        case .idle: return memo.dailyAdvice.map(AdviceDisplayState.success) ?? .notTriggered
         case .generating: return .generating
         case .failed(let reason): return .failed(reason)
         }

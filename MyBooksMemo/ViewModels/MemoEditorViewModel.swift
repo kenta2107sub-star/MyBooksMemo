@@ -20,6 +20,8 @@ final class MemoEditorViewModel {
     var contentErrorMessage: String?
 
     private let existingMemo: MemoEntry?
+    /// 当日のメモを対象にしているか。編集中に日付が変わっても見出しが変わらないよう、開いた時点で決める
+    private let isForToday: Bool
     /// この画面で新規作成したメモ。保存が続けて呼ばれても1日1件を保つため、2回目以降は上書きする
     private var createdMemo: MemoEntry?
 
@@ -27,6 +29,7 @@ final class MemoEditorViewModel {
         self.book = book
         let normalized = Calendar.current.startOfDay(for: referenceDate)
         self.normalizedDate = normalized
+        self.isForToday = Calendar.current.isDateInToday(normalized)
 
         if let existing = book.memoEntries.first(where: { Calendar.current.isDate($0.date, inSameDayAs: normalized) }) {
             self.existingMemo = existing
@@ -39,8 +42,14 @@ final class MemoEditorViewModel {
         }
     }
 
-    /// 「本日分を編集しています」の任意表示に使う（basic_design.md SCR-06補足）
-    var isEditingExistingMemo: Bool { existingMemo != nil }
+    /// 見出し。過去のメモを編集アイコンから開いた場合は「今日」と表示しない（basic_design.md SCR-06）
+    var screenTitle: String { isForToday ? "今日のメモ" : "メモの編集" }
+
+    /// 既存のメモを編集するときだけ表示するラベル（basic_design.md SCR-06）
+    var editingLabel: String? {
+        guard existingMemo != nil else { return nil }
+        return isForToday ? "本日分を編集しています" : "この日のメモを編集しています"
+    }
 
     /// 「{本のタイトル}・{yyyy年M月d日}」形式（basic_design.md SCR-06表示データ）
     var headerLabel: String {

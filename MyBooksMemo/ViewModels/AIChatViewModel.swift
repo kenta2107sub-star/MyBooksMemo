@@ -260,7 +260,7 @@ final class AIChatViewModel {
     }
 
     /// FR-09 トリガー経路B：対話終了時点（往復上限到達／「終了する」タップ）で、メモ内容＋対話ログ
-    /// （1ターンも成立せずConversationLogが保存されなかった場合はメモ内容のみ）でアドバイス生成を
+    /// （1ターンも成立しなければ、その日に保存済みの対話ログ。それもなければメモ内容のみ）でアドバイス生成を
     /// バックグラウンドでトリガーする。画面遷移は生成完了を待たずに行う
     private func triggerAdviceIfNeeded() {
         guard !hasTriggeredAdvice, let memo else { return }
