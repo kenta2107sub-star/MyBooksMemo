@@ -7,6 +7,8 @@ final class ManualEntryFormViewModel {
     var title: String
     var author: String
     var coverImageData: Data?
+    /// スキャン結果を修正する場合に、読み取り済みのISBNを登録まで引き継ぐ
+    private let isbn: String?
 
     var titleErrorMessage: String?
     var isShowingImageLoadFailureConfirm = false
@@ -15,6 +17,7 @@ final class ManualEntryFormViewModel {
         self.title = initialDraft.title
         self.author = initialDraft.author
         self.coverImageData = initialDraft.coverImageData
+        self.isbn = initialDraft.isbn
     }
 
     /// 「登録する」タップ時のバリデーション（ERR-06：「タイトルを入力してください」）
@@ -29,7 +32,7 @@ final class ManualEntryFormViewModel {
     }
 
     var draft: BookDraft {
-        BookDraft(title: title, author: author, coverImageData: coverImageData)
+        BookDraft(title: title, author: author, coverImageData: coverImageData, isbn: isbn)
     }
 
     /// PhotosPickerでの画像読み込みに失敗した場合（ERR-07 / DLG-03）

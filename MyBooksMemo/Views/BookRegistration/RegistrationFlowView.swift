@@ -54,7 +54,11 @@ struct RegistrationFlowView: View {
         switch entryPoint {
         case .scan:
             BarcodeScannerView(
-                onDetected: { draft in path.append(.confirmation(draft)) },
+                onDetected: { draft in
+                    // 手入力画面などへ進んだ後に取得が終わっても、上に重ねて表示しない
+                    guard path.isEmpty else { return }
+                    path.append(.confirmation(draft))
+                },
                 onManualEntryFallback: { path.append(.manualEntry(BookDraft())) },
                 onCancel: { dismiss() }
             )
@@ -67,13 +71,7 @@ struct RegistrationFlowView: View {
     }
 
     private func complete(with draft: BookDraft) {
-        let book = Book(
-            title: draft.title,
-            author: draft.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "著者不明" : draft.author,
-            coverImageData: draft.coverImageData,
-            createdAt: .now
-        )
-        onComplete(book)
+        onComplete(draft.makeBook())
         dismiss()
     }
 }

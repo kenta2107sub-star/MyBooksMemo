@@ -9,11 +9,12 @@ struct ChatMessage: Identifiable, Equatable {
     let text: String
 }
 
-/// requirements.md FR-04異常系（basic_design.md Section 7 ERR-09〜11）に対応するエラー状態。
+/// requirements.md FR-04異常系（basic_design.md Section 7 ERR-09〜11・18）に対応するエラー状態。
 enum ChatPreviewError: String, CaseIterable, Identifiable {
     case apiFailure = "通信失敗"
     case offline = "オフライン"
     case rateLimited = "利用上限"
+    case inputTooLong = "文字数超過"
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ enum ChatPreviewError: String, CaseIterable, Identifiable {
         case .apiFailure: return "AIとの通信に失敗しました。もう一度お試しください"
         case .offline: return "インターネットに接続されていません"
         case .rateLimited: return "本日のAI対話の利用上限に達しました。しばらく時間をおいてから再度お試しください"
+        case .inputTooLong: return "本の題名・メモ・回答のいずれかが長すぎるため、AIと対話できません（題名500文字、メモと回答は1件20,000文字まで）"
         }
     }
 }
@@ -64,6 +66,7 @@ final class AIChatViewModel {
     private var pendingTurns: [ConversationTurn] = []
     private var hasSaved = false
     private var hasTriggeredAdvice = false
+    private var hasStarted = false
 
     /// 唯一の呼び出し元`AIChatView.init(book:memo:onAdviceNeeded:)`は`@MainActor`のViewのため、
     /// この初期化子を`nonisolated`にする必要はない。
@@ -74,6 +77,14 @@ final class AIChatViewModel {
         self.memo = memo
         self.modelContext = context
         self.onAdviceNeeded = onAdviceNeeded
+    }
+
+    /// 画面が表示された時点で最初の質問を1回だけ取得する。
+    /// `AIChatView`の初期化は親の再評価のたびに走り、使われないViewModelも作られるため、
+    /// 初期化子では通信を始めない（始めると`/chat`が余分に送信される）。
+    func startIfNeeded() {
+        guard mode == .interactive, !hasStarted, !isFinished else { return }
+        hasStarted = true
         Task { [weak self] in await self?.askFirstQuestion() }
     }
 
@@ -230,6 +241,16 @@ final class AIChatViewModel {
         guard !hasSaved, let book, let memo, let modelContext else { return nil }
         hasSaved = true
         guard hasAtLeastOneTurn else { return nil }
+
+        // 対話の記録は1冊1日1件とし、同じ日に対話し直した場合は新しい内容で置き換える（FR-04 Step6）
+        let sameDayLogs = book.conversationLogs.filter { Calendar.current.isDate($0.date, inSameDayAs: memo.date) }
+        if let existing = sameDayLogs.first {
+            existing.turns = pendingTurns
+            sameDayLogs.dropFirst().forEach { modelContext.delete($0) }  // 以前の版で2件以上できていた分
+            try? modelContext.save()
+            return existing
+        }
+
         let log = ConversationLog(date: memo.date, turns: pendingTurns)
         modelContext.insert(log)
         log.book = book

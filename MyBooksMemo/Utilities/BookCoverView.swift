@@ -72,10 +72,12 @@ struct BookCoverView: View {
     var cornerRadius: CGFloat = BookTheme.cardCornerRadius
 
     /// タイトル文字列から決定的に0〜3を選び、背景トーンにささやかなバリエーションを持たせる
-    private var variantIndex: Int {
-        var hasher = Hasher()
-        hasher.combine(title)
-        return abs(hasher.finalize()) % 4
+    private var variantIndex: Int { Self.variantIndex(for: title) }
+
+    /// `Hasher`は起動ごとに種が変わり、同じ本でも色が変わる。そのため固定の計算（FNV-1a）を使う
+    static func variantIndex(for title: String) -> Int {
+        let hash = title.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return Int(hash % 4)
     }
 
     private var backgroundGradient: LinearGradient {

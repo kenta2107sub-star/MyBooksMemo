@@ -55,6 +55,8 @@ enum ScanState: Equatable {
 final class BookRegistrationViewModel {
     var state: ScanState = .scanning
     private(set) var isProcessing = false
+    /// 確認画面や手入力画面が上に重なっている間はtrue。検出も取得中の結果も受け付けない
+    var isPaused = false
 
     /// 唯一の呼び出し元`BarcodeScannerView`は`@MainActor`のViewのため、この初期化子を
     /// `nonisolated`にする必要はない（`nonisolated`はSwift 6の厳格な並行性チェックでは
@@ -83,7 +85,7 @@ final class BookRegistrationViewModel {
     /// requirements.md FR-01 Step3〜5：検出したバーコード文字列を処理し、成功時は書誌情報を返す。
     /// - Returns: SCR-04に渡す`BookDraft`（成功時）。失敗時はnil（`state`にエラー種別を反映する）
     func handleDetectedCode(_ code: String) async -> BookDraft? {
-        guard !isProcessing else { return nil }
+        guard !isProcessing, !isPaused else { return nil }
 
         // FR-01 Step3：978/979で始まる13桁のみISBN-13として扱う
         guard code.count == 13, code.allSatisfy(\.isNumber), code.hasPrefix("978") || code.hasPrefix("979") else {
@@ -96,6 +98,7 @@ final class BookRegistrationViewModel {
             return nil
         }
 
+        state = .scanning  // 前回のエラー表示と手入力ボタンを、取得中に残さない
         isProcessing = true
         defer { isProcessing = false }
 
@@ -104,7 +107,8 @@ final class BookRegistrationViewModel {
                 state = .notFound
                 return nil
             }
-            return BookDraft(title: info.title, author: info.author, coverImageData: info.coverImageData)
+            guard !isPaused else { return nil }
+            return BookDraft(title: info.title, author: info.author, coverImageData: info.coverImageData, isbn: code)
         } catch let error as APIError {
             switch error {
             case .network:

@@ -7,4 +7,17 @@ struct BookDraft: Hashable {
     var title: String = ""
     var author: String = ""
     var coverImageData: Data? = nil
+    /// スキャンで読み取ったISBN-13。手入力だけで登録する場合はnil
+    var isbn: String? = nil
+
+    /// 登録する`Book`を作る。著者が未入力の場合は「著者不明」とする（FR-02）
+    func makeBook(createdAt: Date = .now) -> Book {
+        Book(
+            title: title,
+            author: author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "著者不明" : author,
+            isbn: isbn,
+            coverImageData: coverImageData,
+            createdAt: createdAt
+        )
+    }
 }

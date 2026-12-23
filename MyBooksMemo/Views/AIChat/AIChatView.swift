@@ -73,6 +73,7 @@ struct AIChatView: View {
         }
         // basic_design.md 画面一覧：通常モードはdismiss制限あり、読み取り専用モードは制限なし
         .interactiveDismissDisabled(!isReadOnly)
+        .onAppear { viewModel.startIfNeeded() }
     }
 
     // MARK: - 往復進捗表示
@@ -204,7 +205,7 @@ struct AIChatView: View {
                     dismiss()
                 }
                 .buttonStyle(SecondaryButtonStyle())
-            case .rateLimited:
+            case .rateLimited, .inputTooLong:
                 Text("右上の「終了する」から退出できます")
                     .font(BookTheme.caption)
                     .foregroundStyle(BookTheme.textSecondary)

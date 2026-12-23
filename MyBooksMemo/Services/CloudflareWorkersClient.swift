@@ -55,30 +55,63 @@ final class CloudflareWorkersClient {
 
     private init() {}
 
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
-        return formatter
-    }()
+    /// Workersは半角数字の`yyyy-MM-dd`だけを受け付ける
+    private static func requestDate(_ date: Date) -> String {
+        GregorianDateFormatter.string(from: date, format: "yyyy-MM-dd")
+    }
+
+    /// NF-03：Workers側の`lib/validate.ts`と同じ上限。超えた要求は必ず400になるため、送信前に知らせる。
+    /// 文字数はWorkersに合わせてUnicodeコードポイントで数える
+    private enum InputLimit {
+        static let bookTitle = 500
+        static let text = 20_000
+        static let total = 100_000
+        static let items = 1_000
+        static let bodyBytes = 512 * 1_024
+    }
+
+    /// - Parameter dates: 1件ごとの上限はないが、合計の文字数には含まれる日付文字列
+    private static func checkLimits(bookTitle: String, texts: [String], dates: [String] = []) throws {
+        let titleCount = bookTitle.unicodeScalars.count
+        let textCounts = texts.map(\.unicodeScalars.count)
+        let total = titleCount + textCounts.reduce(0, +) + dates.reduce(0) { $0 + $1.unicodeScalars.count }
+        guard titleCount <= InputLimit.bookTitle,
+              textCounts.allSatisfy({ $0 <= InputLimit.text }),
+              total <= InputLimit.total else {
+            throw APIError.inputTooLong
+        }
+    }
+
+    private static func texts(in turns: [ConversationTurn]) -> [String] {
+        turns.flatMap { [$0.question, $0.answer] }
+    }
 
     /// FR-04：往復のたびに呼ばれる。次のAIの質問テキストを1件取得する
     func chat(bookTitle: String, memoContent: String, conversationHistory: [ConversationTurn]) async throws -> ChatResponse {
+        try Self.checkLimits(bookTitle: bookTitle, texts: [memoContent] + Self.texts(in: conversationHistory))
         let body = ChatRequest(bookTitle: bookTitle, memoContent: memoContent, conversationHistory: conversationHistory)
         return try await post(path: "/chat", body: body)
     }
 
     /// FR-05：「要約を作成する」ボタンタップ時のみ呼ばれる
     func summarize(bookTitle: String, memos: [(date: Date, content: String)], conversationLogs: [(date: Date, turns: [ConversationTurn])]) async throws -> SummarizeResponse {
-        let memoInputs = memos.map { MemoSummaryInput(date: Self.dateFormatter.string(from: $0.date), content: $0.content) }
-        let logInputs = conversationLogs.map { ConversationLogSummaryInput(date: Self.dateFormatter.string(from: $0.date), turns: $0.turns) }
+        let memoInputs = memos.map { MemoSummaryInput(date: Self.requestDate($0.date), content: $0.content) }
+        let logInputs = conversationLogs.map { ConversationLogSummaryInput(date: Self.requestDate($0.date), turns: $0.turns) }
+        guard memoInputs.count <= InputLimit.items, logInputs.count <= InputLimit.items else {
+            throw APIError.inputTooLong
+        }
+        try Self.checkLimits(
+            bookTitle: bookTitle,
+            texts: memoInputs.map(\.content) + logInputs.flatMap { Self.texts(in: $0.turns) },
+            dates: memoInputs.map(\.date) + logInputs.map(\.date)
+        )
         let body = SummarizeRequest(bookTitle: bookTitle, memos: memoInputs, conversationLogs: logInputs)
         return try await post(path: "/summarize", body: body)
     }
 
     /// FR-09：メモ保存後（対話スキップ時）または対話終了時にバックグラウンドで呼ばれる
     func generateAdvice(bookTitle: String, memoContent: String, conversationTurns: [ConversationTurn]) async throws -> AdviceResponse {
+        try Self.checkLimits(bookTitle: bookTitle, texts: [memoContent] + Self.texts(in: conversationTurns))
         let body = AdviceRequest(bookTitle: bookTitle, memoContent: memoContent, conversationTurns: conversationTurns)
         return try await post(path: "/advice", body: body)
     }
@@ -96,6 +129,7 @@ final class CloudflareWorkersClient {
         } catch {
             throw APIError.decodingError
         }
+        guard (request.httpBody?.count ?? 0) <= InputLimit.bodyBytes else { throw APIError.inputTooLong }
 
         // FR-06共通ルールNo.2：Gemini API（Cloudflare Workers経由）は15秒タイムアウト
         let (data, _) = try await APIClient.send(request, timeout: 15)

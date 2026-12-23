@@ -223,7 +223,7 @@ MyBooksMemo/
 │   ├── BookshelfViewModel.swift             # 本棚一覧の取得・本単位削除（カスケード）ロジック
 │   ├── BookRegistrationViewModel.swift      # スキャン結果処理・NDL API呼び出し・登録保存
 │   ├── ManualEntryFormViewModel.swift       # 手入力フォームのバリデーション・保存
-│   ├── BookDetailViewModel.swift            # メモ一覧取得・当日メモ判定・メモ単位削除（同日ConversationLog連動削除）。「今日のアドバイス」付箋（常時表示）の状態判定（未生成/生成中/生成成功/生成失敗、FR-09）・再試行トリガーも担う
+│   ├── BookDetailViewModel.swift            # メモ一覧取得・当日メモ判定・メモ単位削除（同日ConversationLog連動削除）。「今日のアドバイス」付箋（常時表示）の状態判定（未生成/生成中/生成成功/生成失敗、FR-09）・再試行トリガーも担う。生成中・失敗の状態は同じファイルの`AdviceGenerationStore`が画面をまたいで保持する（アプリ終了で消える）
 │   ├── MemoEditorViewModel.swift            # メモ本文バリデーション・保存（新規/上書き判定）。DLG-04「いいえ」選択時、`CloudflareWorkersClient.generateAdvice()`をバックグラウンドでトリガーする（FR-09、画面遷移はブロックしない）
 │   ├── AIChatViewModel.swift                # /chat呼び出し・往復管理・終了条件判定（5往復 or 終了ボタン）。対話終了時、`CloudflareWorkersClient.generateAdvice()`をバックグラウンドでトリガーする（FR-09、画面遷移はブロックしない）
 │   └── SummaryViewModel.swift               # /summarize呼び出し・cachedSummary表示/更新
@@ -233,7 +233,7 @@ MyBooksMemo/
 │   └── CloudflareWorkersClient.swift        # Cloudflare Workers `/chat`・`/summarize`・`/advice`呼び出し。X-Shared-Secretヘッダー付与
 ├── Utilities/
 │   ├── Config.swift                         # Info.plist経由でCLOUDFLARE_WORKERS_URL・WORKERS_SHARED_SECRETを読み取る（7章参照）
-│   └── APIError.swift                       # 共通エラー型（timeout/network/unauthorized/serverError/decodingError）。FR-06のエラーメッセージトーン統一に対応
+│   └── APIError.swift                       # 共通エラー型（timeout/network/unauthorized/rateLimited/inputTooLong/serverError/decodingError）。FR-06のエラーメッセージトーン統一に対応
 ├── Resources/
 │   └── Assets.xcassets                      # プレースホルダー画像（表紙なし用）等
 └── Info.plist                               # NSCameraUsageDescription、Build Settings変数の参照キー（CloudflareWorkersURL・WorkersSharedSecret）

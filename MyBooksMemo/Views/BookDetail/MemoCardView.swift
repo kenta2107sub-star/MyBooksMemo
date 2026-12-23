@@ -20,9 +20,7 @@ struct MemoCardView: View {
     var onRetryAdvice: () -> Void
 
     private var dateText: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy/MM/dd"
-        return formatter.string(from: memo.date)
+        GregorianDateFormatter.string(from: memo.date, format: "yyyy/MM/dd")
     }
 
     private var hasConversationLog: Bool { conversationLog != nil }

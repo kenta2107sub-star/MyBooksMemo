@@ -188,7 +188,7 @@ func confirmDelete() {
 | クラス修飾 | `@Observable final class` | `@Model final class` | SwiftData永続化のため |
 | `MemoEntry.book`・`ConversationLog.book` | `weak var book: Book?` | `var book: Book?`（`weak`を外す） | **要確認事項ではなく確定事項**：SwiftDataの`@Model`プロパティに`weak`修飾子は使用できない（WebSearchで確認済み。SwiftDataはARCベースの参照カウントではなく永続化ストア側でグラフを管理するため、`weak`指定は不要かつコンパイルエラーの原因になる）。architecture.md 6.1のコード例も`weak`なしで統一されており、本実装はarchitecture.mdの記述通りに進めればよい |
 | `id`フィールド | `let id: UUID` | `@Attribute(.unique) var id: UUID` | 一意制約をSwiftData側に持たせるため（`let`は`@Model`のプロパティ変更検知と相性が悪いため`var`にする） |
-| `MemoEntry.adviceGenerationState` / `adviceDisplayState` | `@Observable`クラスの計算プロパティ・UI専用enumとして保持 | **モデルからは削除し、ViewModelまたはView側の状態として保持し直す** | `AdviceGenerationState`（`.generating`等）は永続化すべきでない一時的なUI状態であり、SwiftDataの`@Model`プロパティにできない（Equatableな`enum`で値を持つケース`.failed(AdviceFailureReason)`はCodable変換の手間が生じ、かつ「生成中」状態はアプリ再起動で消えるべき一時状態のため、そもそも永続化に向かない）。本実装では`MemoEditorViewModel`・`BookDetailViewModel`側が`[MemoEntry.id: AdviceGenerationState]`のような一時的な辞書、または各Viewが`@State`で保持する方式に置き換える（3-2参照） |
+| `MemoEntry.adviceGenerationState` / `adviceDisplayState` | `@Observable`クラスの計算プロパティ・UI専用enumとして保持 | **モデルからは削除し、ViewModelまたはView側の状態として保持し直す** | `AdviceGenerationState`（`.generating`等）は永続化すべきでない一時的なUI状態であり、SwiftDataの`@Model`プロパティにできない（Equatableな`enum`で値を持つケース`.failed(AdviceFailureReason)`はCodable変換の手間が生じ、かつ「生成中」状態はアプリ再起動で消えるべき一時状態のため、そもそも永続化に向かない）。本実装では`AdviceGenerationStore`が`MemoEntry.id`をキーにして一時的に保持する（3-2参照） |
 | `ConversationTurn` | `Identifiable`準拠（`id: UUID = UUID()`付き） | `Codable`のみ（`Identifiable`を外す） | `Identifiable`の`id`は「Gemini APIへ送信するJSONに紛れ込ませたくない一時的なUI用ID」であり、`Codable`とだけ組み合わせるとエンコード時に無関係な`id`フィールドが混入する。UI側（`ChatMessage`）で別途`id: UUID`を持たせれば`ForEach`の要件は満たせる（モックの`AIChatViewModel`は既に`ChatMessage`という別構造体でこれを行っており、`ConversationTurn.id`は実質使われていない） |
 | `MockData.makeBooks()`等 | 全画面のシードデータ源 | 削除（1-5・3-3参照） | SwiftDataへの実永続化に伴い不要になる |
 
@@ -275,7 +275,7 @@ struct MyBooksMemoApp: App {
 | 429 | `rate_limited` | Gemini API側の429を透過 | `.rateLimited` |
 | 500 | `generation_failed` | Gemini API呼び出し失敗・タイムアウト・レスポンス形式異常（前後空白除去後に空文字、またはUnicodeコードポイント20,000個超過） | `.serverError` |
 
-> NF-04に従い、iOS側は`error`・`message`の値を画面にもログにも出さない。HTTPステータスコードから`APIError`（4-1）に変換し、各FR・各画面の異常系メッセージ（basic_design.md Section 7 ERR-09〜17）に一律マッピングする。運用ログはタイムスタンプ・`URL.path`・HTTPステータスコードだけとする。
+> NF-04に従い、iOS側は`error`・`message`の値を画面にもログにも出さない。HTTPステータスコードから`APIError`（4-1）に変換し、各FR・各画面の異常系メッセージ（basic_design.md Section 7 ERR-09〜20）に一律マッピングする。運用ログはタイムスタンプ・`URL.path`・HTTPステータスコードだけとする。
 
 **共通入力制約**（NF-03）
 
@@ -284,6 +284,7 @@ struct MyBooksMemoApp: App {
 - 文字数はUnicodeコードポイントで数える。`bookTitle`は1〜500、`memoContent`・`memo.content`・`turn.question`・`turn.answer`は各20,000以下。既存の非空判定は`trim()`後に行い、`/chat`・`/advice`の`memoContent`だけを非空必須とする
 - `/chat`の`conversationHistory`と`/advice`の`conversationTurns`は各5件以下。`/summarize`の`memos`は1〜1,000件、`conversationLogs`は0〜1,000件、各ログの`turns`は0〜5件
 - 1リクエストの全ユーザー文字列の合計は100,000 Unicodeコードポイント以下。`memos[].date`と`conversationLogs[].date`は実在するグレゴリオ暦の`yyyy-MM-dd`のみ受け付ける
+- iOS側は`CloudflareWorkersClient`が送信前に同じ上限（題名・1件ごとの文字数・合計・件数・本文の大きさ）を確かめ、超えていれば送信せず`APIError.inputTooLong`を投げる（2026-12-23追加）
 - 認証済みリクエストでいずれかに違反した場合は既存形式の`invalid_request`（400）を返す。成功・エラーJSON、設定キー、DBスキーマ、Bundle Identifier、Teamは変更しない。Cloudflare側の要求量制限は公開時に別承認で確認する外部防御であり、今回のコード変更には含めない
 
 ### 2-3. 各エンドポイントの詳細
@@ -478,7 +479,8 @@ MyBooksMemo/
 ├── Utilities/
 │   ├── Config.swift                         # 【新規】Info.plist経由の環境変数読み取り（architecture.md 8.3）
 │   ├── APIError.swift                       # 【新規】共通エラー型（4-1参照）
-│   ├── BookDraft.swift                      # 【流用】変更不要
+│   ├── BookDraft.swift                      # 【変更】スキャンしたISBNを登録まで引き継ぐ。makeBook()でBookを作る
+│   ├── GregorianDateFormatter.swift         # 【新規】端末の暦・地域によらず西暦と半角数字で日付を文字列にする
 │   ├── BookCoverView.swift                  # 【流用】変更不要
 │   ├── GridPaperBackground.swift            # 【流用】変更不要（UI装飾のみ）
 │   ├── NotebookTexture.swift                # 【流用】変更不要（UI装飾のみ）
@@ -553,12 +555,14 @@ enum SummaryFailureReason: Equatable {
     case apiFailure   // ERR-12
     case offline      // ERR-13
     case rateLimited  // ERR-14
+    case inputTooLong // ERR-19
 
     var message: String {
         switch self {
         case .apiFailure: return "要約の生成に失敗しました"
         case .offline: return "インターネットに接続されていないため要約を作成できません"
         case .rateLimited: return "本日の要約生成の利用上限に達しました"
+        case .inputTooLong: return "メモと対話の記録が多すぎるため、要約を作成できません（題名500文字、1件20,000文字、合計100,000文字・1,000件まで）"
         }
     }
 }
@@ -598,63 +602,43 @@ final class SummaryViewModel {
 }
 ```
 
-`SummaryView`側にも、`MemoCardView`のアドバイス失敗表示と同様の要領で、`failureReason`が非nilのときにエラーメッセージ＋（無料枠超過以外は）「再試行」ボタンを表示するUIを追加する。メモが0件なら、キャッシュ済み要約は表示したまま「要約を再作成する」を非活性にし、「メモを記録すると要約を作成できます」と表示する。
+`SummaryView`側にも、`MemoCardView`のアドバイス失敗表示と同様の要領で、`failureReason`が非nilのときにエラーメッセージ＋（無料枠超過と入力の上限超過以外は）「再試行」ボタンを表示するUIを追加する。メモが0件なら、キャッシュ済み要約は表示したまま「要約を再作成する」を非活性にし、「メモを記録すると要約を作成できます」と表示する。
 
 **`MemoEntry`のアドバイス生成状態管理（永続モデルからの分離）**
 
-1-4の通り`adviceGenerationState`はモデルに持たせられないため、生成中・失敗状態は`BookDetailViewModel`が`[UUID: AdviceGenerationState]`（`MemoEntry.id`をキーにした辞書）として一時的に保持する形に変更する。
+1-4の通り`adviceGenerationState`はモデルに持たせられないため、生成中・失敗状態は`AdviceGenerationStore`（アプリ内で1つ）が`MemoEntry.id`をキーにして一時的に保持する。`BookDetailViewModel`が画面ごとに持つと、本棚へ戻った時点で状態と「再試行」ボタンが失われるため、画面から切り離す（2026-12-23変更）。アプリの終了で消える。
 
 ```swift
-// ViewModels/BookDetailViewModel.swift に追加
+// ViewModels/BookDetailViewModel.swift
 enum AdviceGenerationState: Equatable {
     case idle, generating, failed(AdviceFailureReason)
 }
 
 @Observable
-final class BookDetailViewModel {
-    // ...既存プロパティ...
-    private var adviceStates: [UUID: AdviceGenerationState] = [:]
+@MainActor
+final class AdviceGenerationStore {
+    static let shared = AdviceGenerationStore()
 
-    func adviceDisplayState(for memo: MemoEntry) -> AdviceDisplayState {
-        if let advice = memo.dailyAdvice { return .success(advice) }
-        switch adviceStates[memo.id] ?? .idle {
-        case .idle: return .notTriggered
-        case .generating: return .generating
-        case .failed(let reason): return .failed(reason)
-        }
-    }
-
-    func triggerAdviceGeneration(for memo: MemoEntry) {
-        guard adviceStates[memo.id] != .generating else { return }
-        adviceStates[memo.id] = .generating
-        Task {
-            guard NetworkReachability.isConnected else {
-                await MainActor.run { adviceStates[memo.id] = .failed(.offline) }
-                return
-            }
-            do {
-                let response = try await CloudflareWorkersClient.shared.generateAdvice(
-                    bookTitle: memo.book?.title ?? "",
-                    memoContent: memo.joinedContentForAI,
-                    conversationTurns: /* 対話ログがあれば渡す。3-2 MemoEditorViewModel/AIChatViewModel参照 */ []
-                )
-                await MainActor.run {
-                    memo.dailyAdvice = response.advice
-                    adviceStates[memo.id] = .idle
-                }
-            } catch let error as APIError {
-                await MainActor.run { adviceStates[memo.id] = error.adviceFailureReason.map { .failed($0) } ?? .failed(.apiFailure) }
-            } catch {
-                await MainActor.run { adviceStates[memo.id] = .failed(.apiFailure) }
-            }
-        }
-    }
+    func state(for memoID: UUID) -> AdviceGenerationState
+    func begin(for memoID: UUID) -> UUID                    // .generatingにして、この要求のIDを返す
+    func isLatest(_ requestID: UUID, for memoID: UUID) -> Bool
+    func finish(_ requestID: UUID, for memoID: UUID, state: AdviceGenerationState)  // 最新の要求だけ反映する
+    func remove(memoID: UUID)                               // メモの削除時に呼ぶ
 }
 ```
+
+`BookDetailViewModel.triggerAdviceGeneration(for:context:)`は次の順で処理する。
+
+1. `begin`で要求のIDを受け取る。生成中にメモが書き直された場合も新しい内容で要求し、古い要求の結果は使わない
+2. オフラインなら`.failed(.offline)`にして終える
+3. `/advice`を呼ぶ。失敗したら`APIError`を`AdviceFailureReason`へ変換して`.failed`にする
+4. 成功したら、`MemoEntry.id`でメモを取り直して`dailyAdvice`を保存する。応答を待つ間に削除されていれば結果を捨てる。`SummaryViewModel.generateSummary(context:)`も同じ考え方で`Book`を取り直す
 
 `AdviceDisplayState`・`AdviceFailureReason`（モックの`MemoEntry.swift`に定義済み）はそのまま流用してよいが、定義場所を`MemoEntry.swift`から`BookDetailViewModel.swift`（またはUtilities配下の独立ファイル）に移動する。
 
 **`MemoEditorViewModel`・`AIChatViewModel`**：`triggerAdviceGeneration()`の呼び出し元を`memo.triggerAdviceGeneration()`（モデルメソッド）から`bookDetailViewModel.triggerAdviceGeneration(for: memo)`（ViewModelメソッド）に置き換える。`AIChatViewModel`の`send()`内の固定質問取得（`askNextQuestion()`）を、`CloudflareWorkersClient.chat()`への実呼び出しに置き換える。最初の質問を受信するまで送信不可とし、送信時に成立した往復を一度だけ保持する。再試行は同じ履歴を再送して重複追加しない。`endConversation()`・`finishAfterLimitReached()`・`saveIfNeeded()`は、次の質問の失敗または応答待ちで終了した場合も送信済み往復を保存し、終了後の応答を反映しないようにする。往復上限は5回のままとする。
+
+`AIChatViewModel`の最初の質問は、初期化子ではなく`startIfNeeded()`で取得し、`AIChatView`の`onAppear`から呼ぶ。Viewの初期化は親の再評価のたびに走るため、初期化子で通信を始めると`/chat`が余分に送られる。`saveIfNeeded()`は、同じ本・同じ日の`ConversationLog`があれば`turns`を新しい対話で置き換え、2件以上あれば1件に減らす（FR-04 Step6、2026-12-23追加）。
 
 ### 3-3. Cloudflare Workersのモジュール構成
 
@@ -721,12 +705,13 @@ workers/
 import Foundation
 
 /// FR-06共通ルールNo.4（エラーメッセージのトーン統一）に対応する共通エラー型。
-/// 各ViewModelはこの型を受け取り、FR固有の文言（ERR-09〜17）にマッピングする。
+/// 各ViewModelはこの型を受け取り、FR固有の文言（ERR-09〜20）にマッピングする。
 enum APIError: Error {
     case timeout          // URLSessionのタイムアウト（10秒/15秒超過）
     case network          // ネットワーク接続なし（NWPathMonitorで事前判定 or URLError.notConnectedToInternet）
     case unauthorized      // HTTP 401（X-Shared-Secret不一致）
     case rateLimited       // HTTP 429
+    case inputTooLong      // NF-03の上限超過。送信前にiOS側で判定する
     case serverError       // HTTP 500（Gemini呼び出し失敗・タイムアウト・NF-03のレスポンス形式異常）
     case decodingError     // HTTP 400、またはレスポンスJSONのデコード失敗
 }
@@ -737,6 +722,7 @@ extension APIError {
         switch self {
         case .network: return .offline
         case .rateLimited: return .rateLimited
+        case .inputTooLong: return .inputTooLong
         case .timeout, .serverError, .unauthorized, .decodingError: return .apiFailure
         }
     }
@@ -745,6 +731,7 @@ extension APIError {
         switch self {
         case .network: return .offline
         case .rateLimited: return .rateLimited
+        case .inputTooLong: return .inputTooLong
         case .timeout, .serverError, .unauthorized, .decodingError: return .apiFailure
         }
     }
@@ -753,6 +740,7 @@ extension APIError {
         switch self {
         case .network: return .offline
         case .rateLimited: return .rateLimited
+        case .inputTooLong: return .inputTooLong
         case .timeout, .serverError, .unauthorized, .decodingError: return .apiFailure
         }
     }
@@ -987,7 +975,7 @@ export function isAdviceRequest(body: unknown): body is AdviceRequest {
 | 対象 | ルール | 実装箇所（モック済み・変更不要） | 対応ERR |
 |---|---|---|---|
 | `title`（FR-02） | `trimmingCharacters(in: .whitespacesAndNewlines)`後に空文字なら不可 | `ManualEntryFormViewModel.validate()` | ERR-06 |
-| `author`（FR-02） | 未入力時は`"著者不明"`を自動代入（バリデーションエラーにはしない） | `RegistrationFlowView.complete(with:)` | — |
+| `author`（FR-02） | 未入力時は`"著者不明"`を自動代入（バリデーションエラーにはしない） | `BookDraft.makeBook()` | — |
 | `contentItems`（FR-03） | 各要素を`trimmingCharacters(in: .whitespacesAndNewlines)`後、空文字要素を除外。除外後1件も残らなければ不可 | `MemoEditorViewModel.validate()`／`save()` | ERR-08 |
 
 いずれも「保存直前にクライアント側で検証する」という設計であり、Workers側では対応するバリデーションを行わない（メモ・書籍登録はSwiftDataのみで完結しWorkersを経由しないため）。
