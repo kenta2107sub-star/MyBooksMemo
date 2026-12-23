@@ -412,7 +412,7 @@ body: {
 - 呼び出し元はレスポンスを`await`で待たずFire-and-forget的に呼ぶ（architecture.md 4章の`CloudflareWorkersClient`責務欄参照）。iOS側は生成中・生成成功・生成失敗の状態を`MemoEntry.dailyAdvice`の値の有無＋一時的なUI状態（1-4参照）で管理する
 - `bookTitle`・`memoContent`が空文字または上限超過の場合、`conversationTurns`が5件超過の場合、本文内の全ユーザー文字列が100,000 Unicodeコードポイントを超える場合は`invalid_request`（400）を返す
 - 成功時：`dailyAdvice`にレスポンステキストを保存する
-- 失敗時：`dailyAdvice`は`nil`のまま。エラー種別（API失敗/オフライン/レート制限）に応じてERR-15〜17（basic_design.md Section 7）を付箋内に表示する。ただしオフライン判定（ERR-16）はWorkersへのリクエスト自体を送らず、iOS側のネットワーク到達性チェック（2-4末尾のAPIClient設計参照）の時点で判定する
+- 失敗時：`dailyAdvice`は変更しない（未生成なら`nil`のまま、作り直しなら以前の値を残す）。エラー種別（API失敗/オフライン/レート制限）に応じてERR-15〜17（basic_design.md Section 7）を付箋内に表示する。ただしオフライン判定（ERR-16）はWorkersへのリクエスト自体を送らず、iOS側のネットワーク到達性チェック（2-4末尾のAPIClient設計参照）の時点で判定する
 
 ### 2-4. 国立国会図書館サーチAPI（FR-01・参考。Workers非経由）
 
@@ -530,7 +530,10 @@ final class BookshelfViewModel {
 
     func confirmDelete() {
         guard let book = bookPendingDeletion else { return }
-        context.delete(book)   // @Relationship(deleteRule: .cascade)がmemoEntries・conversationLogsを自動削除
+        // .cascadeは発動しないため、子を明示的に削除してから本を削除する（1-3参照）
+        book.memoEntries.forEach { context.delete($0) }
+        book.conversationLogs.forEach { context.delete($0) }
+        context.delete(book)
         try? context.save()
         bookPendingDeletion = nil
         isShowingDeleteConfirmation = false
@@ -634,7 +637,11 @@ final class AdviceGenerationStore {
 3. `/advice`を呼ぶ。失敗したら`APIError`を`AdviceFailureReason`へ変換して`.failed`にする
 4. 成功したら、`MemoEntry.id`でメモを取り直して`dailyAdvice`を保存する。応答を待つ間に削除されていれば結果を捨てる。`SummaryViewModel.generateSummary(context:)`も同じ考え方で`Book`を取り直す
 
+`adviceDisplayState(for:)`は、`AdviceGenerationStore`の状態が`.generating`・`.failed`ならそれを優先し、`.idle`のときだけ`dailyAdvice`の有無で`.success`・`.notTriggered`を決める。作り直しの間や失敗後に、書き直す前の内容へのアドバイスを現在のものとして見せないためである（2026-12-23変更）。
+
 `AdviceDisplayState`・`AdviceFailureReason`（モックの`MemoEntry.swift`に定義済み）はそのまま流用してよいが、定義場所を`MemoEntry.swift`から`BookDetailViewModel.swift`（またはUtilities配下の独立ファイル）に移動する。
+
+**`MemoEditorViewModel`の見出し**：`screenTitle`（当日は「今日のメモ」、それ以外は「メモの編集」）と`editingLabel`（既存メモの編集時だけ、当日は「本日分を編集しています」、それ以外は「この日のメモを編集しています」）を持つ。当日かどうかは画面を開いた時点で決める（2026-12-23追加）。
 
 **`MemoEditorViewModel`・`AIChatViewModel`**：`triggerAdviceGeneration()`の呼び出し元を`memo.triggerAdviceGeneration()`（モデルメソッド）から`bookDetailViewModel.triggerAdviceGeneration(for: memo)`（ViewModelメソッド）に置き換える。`AIChatViewModel`の`send()`内の固定質問取得（`askNextQuestion()`）を、`CloudflareWorkersClient.chat()`への実呼び出しに置き換える。最初の質問を受信するまで送信不可とし、送信時に成立した往復を一度だけ保持する。再試行は同じ履歴を再送して重複追加しない。`endConversation()`・`finishAfterLimitReached()`・`saveIfNeeded()`は、次の質問の失敗または応答待ちで終了した場合も送信済み往復を保存し、終了後の応答を反映しないようにする。往復上限は5回のままとする。
 

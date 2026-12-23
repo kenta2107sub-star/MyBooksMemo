@@ -45,7 +45,7 @@ struct MemoEditorView: View {
                     .padding(.bottom, BookTheme.spacingUnit * 2)
             }
             .background(BookTheme.background.ignoresSafeArea())
-            .navigationTitle("今日のメモ")
+            .navigationTitle(viewModel.screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -57,7 +57,7 @@ struct MemoEditorView: View {
             .alert("AIと少し話してみますか？", isPresented: $isShowingAIChatPrompt) {
                 Button("はい") { chatMemo = savedMemo }
                 Button("いいえ", role: .cancel) {
-                    // FR-09 トリガー経路A：対話をスキップした場合、メモ内容のみでアドバイス生成を
+                    // FR-09 トリガー経路A：対話をスキップした場合も、メモ内容とその日の対話ログでアドバイス生成を
                     // バックグラウンドでトリガーする。画面遷移（dismiss）は生成完了を待たずに行う
                     if let savedMemo {
                         onAdviceNeeded(savedMemo)
@@ -80,10 +80,10 @@ struct MemoEditorView: View {
                     .font(BookTheme.caption)
                     .foregroundStyle(BookTheme.textSecondary)
 
-                if viewModel.isEditingExistingMemo {
+                if let editingLabel = viewModel.editingLabel {
                     // 装飾のセカンダリカラー（アンバー）はテキスト色として使うとコントラスト比が
                     // 4.5:1を下回るため、文字色にはプライマリカラーを使う（5.31:1）
-                    Text("本日分を編集しています")
+                    Text(editingLabel)
                         .font(BookTheme.caption)
                         .foregroundStyle(BookTheme.primary)
                 }

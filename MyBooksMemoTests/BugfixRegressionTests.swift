@@ -146,7 +146,50 @@ final class BugfixRegressionTests: XCTestCase {
         XCTAssertEqual(book.memoEntries.count, 1)
     }
 
+    @MainActor
+    func test_過去のメモの編集では今日と表示しない() throws {
+        let context = try makeContext()
+        let (book, todayMemo) = try insertBook(in: context)
+        let yesterday = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: -1, to: todayMemo.date))
+        let pastMemo = MemoEntry(date: yesterday, contentItems: ["昨日のメモ"])
+        context.insert(pastMemo)
+        pastMemo.book = book
+        book.memoEntries.append(pastMemo)
+        try context.save()
+
+        let today = MemoEditorViewModel(book: book)
+        XCTAssertEqual(today.screenTitle, "今日のメモ")
+        XCTAssertEqual(today.editingLabel, "本日分を編集しています")
+
+        let past = MemoEditorViewModel(book: book, referenceDate: pastMemo.date)
+        XCTAssertEqual(past.screenTitle, "メモの編集")
+        XCTAssertEqual(past.editingLabel, "この日のメモを編集しています")
+
+        let newMemo = MemoEditorViewModel(book: Book(title: "別の本", author: "著者"))
+        XCTAssertEqual(newMemo.screenTitle, "今日のメモ")
+        XCTAssertNil(newMemo.editingLabel)
+    }
+
     // MARK: - 今日のアドバイス
+
+    @MainActor
+    func test_作り直しの間と失敗時は前のアドバイスより状態を優先する() async throws {
+        let context = try makeContext()
+        let (book, memo) = try insertBook(in: context)
+        memo.dailyAdvice = "前の助言"
+        let viewModel = BookDetailViewModel(book: book, adviceStore: AdviceGenerationStore())
+        XCTAssertEqual(viewModel.adviceDisplayState(for: memo), .success("前の助言"))
+
+        stub("/advice", json: "{}", statusCode: 500, delay: 0.2)
+        viewModel.triggerAdviceGeneration(for: memo, context: context)
+        XCTAssertEqual(viewModel.adviceDisplayState(for: memo), .generating)
+        await waitUntil { viewModel.adviceDisplayState(for: memo) == .failed(.apiFailure) }
+        XCTAssertEqual(memo.dailyAdvice, "前の助言")
+
+        stub("/advice", json: #"{"advice":"新しい助言"}"#)
+        viewModel.triggerAdviceGeneration(for: memo, context: context)
+        await waitUntil { viewModel.adviceDisplayState(for: memo) == .success("新しい助言") }
+    }
 
     @MainActor
     func test_生成中にメモを直した場合は新しい内容のアドバイスが残る() async throws {
