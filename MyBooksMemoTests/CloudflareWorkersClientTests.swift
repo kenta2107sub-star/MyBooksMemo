@@ -215,11 +215,14 @@ final class CloudflareWorkersClientTests: XCTestCase {
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = ModelContext(container)
         let book = Book(title: "テスト本", author: "著者", cachedSummary: "保存済み要約")
-        let olderMemo = MemoEntry(date: Date(timeIntervalSince1970: 1_000), contentItems: ["古いメモ"], book: book)
-        let newerMemo = MemoEntry(date: Date(timeIntervalSince1970: 2_000), contentItems: ["新しいメモ"], book: book)
+        let olderMemo = MemoEntry(date: Date(timeIntervalSince1970: 1_000), contentItems: ["古いメモ"])
+        let newerMemo = MemoEntry(date: Date(timeIntervalSince1970: 2_000), contentItems: ["新しいメモ"])
         context.insert(book)
         context.insert(olderMemo)
         context.insert(newerMemo)
+        // iOS 17では、insert前にbookを渡すと二重登録でクラッシュする
+        olderMemo.book = book
+        newerMemo.book = book
         book.memoEntries = [olderMemo, newerMemo]
         try context.save()
 
@@ -407,12 +410,15 @@ final class CloudflareWorkersClientTests: XCTestCase {
         let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = ModelContext(container)
         let book = Book(title: "テスト本", author: "著者")
-        let memo = MemoEntry(date: .now, contentItems: ["メモ"], book: book)
+        let memo = MemoEntry(date: .now, contentItems: ["メモ"])
         context.insert(book)
         context.insert(memo)
+        memo.book = book  // iOS 17では、insert前に渡すと二重登録でクラッシュする
         book.memoEntries.append(memo)
         try context.save()
-        return (AIChatViewModel(book: book, memo: memo, context: context, onAdviceNeeded: onAdviceNeeded), context, book, memo)
+        let viewModel = AIChatViewModel(book: book, memo: memo, context: context, onAdviceNeeded: onAdviceNeeded)
+        viewModel.startIfNeeded()  // 実際の画面では`AIChatView`の`onAppear`が呼ぶ
+        return (viewModel, context, book, memo)
     }
 
     @MainActor

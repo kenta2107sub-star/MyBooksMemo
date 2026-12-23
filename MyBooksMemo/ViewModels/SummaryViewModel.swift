@@ -1,23 +1,25 @@
 import Foundation
 import SwiftData
 
-/// requirements.md FR-05異常系（basic_design.md Section 7 ERR-12〜14）に対応するエラー状態。
+/// requirements.md FR-05異常系（basic_design.md Section 7 ERR-12〜14・19）に対応するエラー状態。
 /// detailed_design.md 3-2：現行モックにはこの状態を表現するプロパティが存在しないため新規追加する。
 enum SummaryFailureReason: Equatable {
     case apiFailure   // ERR-12
     case offline      // ERR-13
     case rateLimited  // ERR-14
+    case inputTooLong // ERR-19
 
     var message: String {
         switch self {
         case .apiFailure: return "要約の生成に失敗しました"
         case .offline: return "インターネットに接続されていないため要約を作成できません"
         case .rateLimited: return "本日の要約生成の利用上限に達しました"
+        case .inputTooLong: return "メモと対話の記録が多すぎるため、要約を作成できません（題名500文字、1件20,000文字、合計100,000文字・1,000件まで）"
         }
     }
 
-    /// ERR-14（無料枠超過）のみ「再試行」ボタンを表示しない（時間経過でしか解消しないため）
-    var showsRetryButton: Bool { self != .rateLimited }
+    /// ERR-14（無料枠超過）とERR-19（上限超過）は、押し直しても解消しないため「再試行」を表示しない
+    var showsRetryButton: Bool { self != .rateLimited && self != .inputTooLong }
 }
 
 // SCR-08 要約タブのViewModel。
@@ -49,9 +51,7 @@ final class SummaryViewModel {
 
     var generatedAtText: String? {
         guard let generatedAt = book.cachedSummaryGeneratedAt else { return nil }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy/MM/dd"
-        return "最終生成：\(formatter.string(from: generatedAt))"
+        return "最終生成：\(GregorianDateFormatter.string(from: generatedAt, format: "yyyy/MM/dd"))"
     }
 
     /// - Parameter context: 成功時に`book.cachedSummary`／`cachedSummaryGeneratedAt`を明示的に
@@ -70,6 +70,8 @@ final class SummaryViewModel {
             return
         }
 
+        let bookID = book.id
+
         do {
             let response = try await CloudflareWorkersClient.shared.summarize(
                 bookTitle: book.title,
@@ -78,8 +80,13 @@ final class SummaryViewModel {
                     .map { (date: $0.date, content: $0.joinedContentForAI) },
                 conversationLogs: book.conversationLogs.map { (date: $0.date, turns: $0.turns) }
             )
-            book.cachedSummary = response.summary
-            book.cachedSummaryGeneratedAt = .now
+            // 応答を待つ間に本が削除されていることがある。削除済みのモデルには触れず、
+            // 保存先に残っている本だけを更新する
+            var descriptor = FetchDescriptor<Book>(predicate: #Predicate { $0.id == bookID })
+            descriptor.fetchLimit = 1
+            guard let storedBook = try? context.fetch(descriptor).first else { return }
+            storedBook.cachedSummary = response.summary
+            storedBook.cachedSummaryGeneratedAt = .now
             try? context.save()
         } catch let error as APIError {
             failureReason = error.summaryFailureReason

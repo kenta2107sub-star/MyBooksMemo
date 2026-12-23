@@ -67,15 +67,16 @@ struct ManualEntryFormView: View {
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
             guard let newItem else { return }
-            Task {
-                do {
-                    if let data = try await newItem.loadTransferable(type: Data.self) {
-                        await MainActor.run { viewModel.coverImageData = data }
-                    } else {
-                        await MainActor.run { viewModel.handleImageLoadFailure() }
-                    }
-                } catch {
-                    await MainActor.run { viewModel.handleImageLoadFailure() }
+            Task { @MainActor in
+                let data = try? await newItem.loadTransferable(type: Data.self)
+                // 読み込み中に別の画像が選ばれた場合、先に選んだ画像の結果は使わない
+                guard selectedPhotoItem == newItem else { return }
+                if let data {
+                    viewModel.coverImageData = data
+                } else {
+                    // 選択を戻し、同じ画像を選び直しても再び読み込めるようにする
+                    selectedPhotoItem = nil
+                    viewModel.handleImageLoadFailure()
                 }
             }
         }
@@ -84,7 +85,10 @@ struct ManualEntryFormView: View {
             "画像を読み込めませんでした。表紙なしで登録しますか？",
             isPresented: $viewModel.isShowingImageLoadFailureConfirm
         ) {
-            Button("はい") { viewModel.continueWithoutCover() }
+            Button("はい") {
+                viewModel.continueWithoutCover()
+                handleSave()
+            }
             Button("いいえ", role: .cancel) { viewModel.retryImageSelection() }
         }
     }

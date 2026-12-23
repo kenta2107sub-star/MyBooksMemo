@@ -9,9 +9,10 @@ struct BookDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: BookDetailViewModel
     @State private var summaryViewModel: SummaryViewModel
-    @State private var isShowingMemoEditor = false
-    // 「今日のメモを書く」は常に当日、編集アイコンは当該メモの日付を明示的に渡す（FR-03）
-    @State private var memoEditorReferenceDate: Date = .now
+    // 「今日のメモを書く」は常に当日、編集アイコンは当該メモの日付を明示的に渡す（FR-03）。
+    // 日付を別の@Stateに置いて`.sheet(isPresented:)`で開くと、bodyがその値を読んでいないため
+    // 最初の1回だけ変更前の日付が編集画面に渡る。日付ごと`.sheet(item:)`で渡して防ぐ。
+    @State private var memoEditorRequest: MemoEditorRequest?
     // FR-08：振り返りアイコンから開くConversationLog。nilでない間だけSCR-07を読み取り専用で表示する
     @State private var reflectingLog: ConversationLog?
 
@@ -34,12 +35,10 @@ struct BookDetailView: View {
                     MemoListView(
                         viewModel: viewModel,
                         onWriteToday: {
-                            memoEditorReferenceDate = .now
-                            isShowingMemoEditor = true
+                            memoEditorRequest = MemoEditorRequest(referenceDate: .now)
                         },
                         onEditMemo: { memo in
-                            memoEditorReferenceDate = memo.date
-                            isShowingMemoEditor = true
+                            memoEditorRequest = MemoEditorRequest(referenceDate: memo.date)
                         },
                         onReflect: { log in
                             reflectingLog = log
@@ -54,10 +53,10 @@ struct BookDetailView: View {
         .background(BookTheme.background.ignoresSafeArea())
         .navigationTitle(viewModel.book.title)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $isShowingMemoEditor) {
+        .sheet(item: $memoEditorRequest) { request in
             MemoEditorView(
                 book: viewModel.book,
-                referenceDate: memoEditorReferenceDate,
+                referenceDate: request.referenceDate,
                 onAdviceNeeded: { memo in
                     viewModel.triggerAdviceGeneration(for: memo, context: modelContext)
                 }
@@ -109,6 +108,12 @@ struct BookDetailView: View {
         .padding(.top, BookTheme.spacingUnit)
         .padding(.bottom, BookTheme.spacingUnit * 1.5)
     }
+}
+
+/// SCR-06を開く1回分の要求。開くたびに別のidになり、対象日を編集画面へ確実に渡す。
+private struct MemoEditorRequest: Identifiable {
+    let id = UUID()
+    let referenceDate: Date
 }
 
 /// SCR-05のタブ（メモ一覧／要約）。ネイティブのSegmentedPickerではなく、

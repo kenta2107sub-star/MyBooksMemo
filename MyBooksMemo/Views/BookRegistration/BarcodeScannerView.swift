@@ -63,7 +63,11 @@ struct BarcodeScannerView: View {
             }
         }
         .onAppear {
+            viewModel.isPaused = false
             viewModel.checkCameraPermission()
+        }
+        .onDisappear {
+            viewModel.isPaused = true
         }
     }
 

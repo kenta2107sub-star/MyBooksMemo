@@ -20,6 +20,8 @@ final class MemoEditorViewModel {
     var contentErrorMessage: String?
 
     private let existingMemo: MemoEntry?
+    /// この画面で新規作成したメモ。保存が続けて呼ばれても1日1件を保つため、2回目以降は上書きする
+    private var createdMemo: MemoEntry?
 
     init(book: Book, referenceDate: Date = .now) {
         self.book = book
@@ -42,9 +44,7 @@ final class MemoEditorViewModel {
 
     /// 「{本のタイトル}・{yyyy年M月d日}」形式（basic_design.md SCR-06表示データ）
     var headerLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy年M月d日"
-        return "\(book.title)・\(formatter.string(from: normalizedDate))"
+        "\(book.title)・\(GregorianDateFormatter.string(from: normalizedDate, format: "yyyy年M月d日"))"
     }
 
     /// 「＋」ボタン：新しい空欄フォームを一番下に追加する
@@ -83,7 +83,7 @@ final class MemoEditorViewModel {
             .map(\.text)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-        if let existing = existingMemo {
+        if let existing = existingMemo ?? createdMemo {
             existing.contentItems = filteredItems
             try? context.save()
             return existing
@@ -92,6 +92,7 @@ final class MemoEditorViewModel {
             context.insert(newMemo)
             newMemo.book = book
             book.memoEntries.append(newMemo)
+            createdMemo = newMemo
             try? context.save()
             return newMemo
         }

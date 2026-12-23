@@ -10,8 +10,9 @@ struct MemoEditorView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel: MemoEditorViewModel
     @State private var isShowingAIChatPrompt = false
-    @State private var isShowingAIChat = false
     @State private var savedMemo: MemoEntry?
+    /// nilでない間だけSCR-07を表示する。対象メモを`.sheet(item:)`で渡し、古い値の表示を防ぐ
+    @State private var chatMemo: MemoEntry?
     @FocusState private var focusedItemID: UUID?
     @Environment(\.dismiss) private var dismiss
 
@@ -54,7 +55,7 @@ struct MemoEditorView: View {
             }
             // DLG-04
             .alert("AIと少し話してみますか？", isPresented: $isShowingAIChatPrompt) {
-                Button("はい") { isShowingAIChat = true }
+                Button("はい") { chatMemo = savedMemo }
                 Button("いいえ", role: .cancel) {
                     // FR-09 トリガー経路A：対話をスキップした場合、メモ内容のみでアドバイス生成を
                     // バックグラウンドでトリガーする。画面遷移（dismiss）は生成完了を待たずに行う
@@ -64,10 +65,8 @@ struct MemoEditorView: View {
                     dismiss()
                 }
             }
-            .sheet(isPresented: $isShowingAIChat, onDismiss: { dismiss() }) {
-                if let savedMemo {
-                    AIChatView(book: viewModel.book, memo: savedMemo, onAdviceNeeded: onAdviceNeeded)
-                }
+            .sheet(item: $chatMemo, onDismiss: { dismiss() }) { memo in
+                AIChatView(book: viewModel.book, memo: memo, onAdviceNeeded: onAdviceNeeded)
             }
         }
     }

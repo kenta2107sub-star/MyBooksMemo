@@ -71,8 +71,12 @@ function extractText(json: unknown): string | null {
   const parts = (content as Record<string, unknown>).parts;
   if (!Array.isArray(parts) || parts.length === 0) return null;
 
-  const firstPart = parts[0];
-  if (typeof firstPart !== "object" || firstPart === null) return null;
-  const text = (firstPart as Record<string, unknown>).text;
-  return typeof text === "string" ? text : null;
+  // 1つの応答が複数のpartsに分かれることがあるため、本文をすべて順につなぐ
+  // （先頭だけを使うと文章が途中で切れる）。thoughtがtrueのpartは思考の要約で、本文ではない。
+  const texts = parts.flatMap((part: unknown) => {
+    if (typeof part !== "object" || part === null) return [];
+    const { text, thought } = part as Record<string, unknown>;
+    return typeof text === "string" && thought !== true ? [text] : [];
+  });
+  return texts.length > 0 ? texts.join("") : null;
 }

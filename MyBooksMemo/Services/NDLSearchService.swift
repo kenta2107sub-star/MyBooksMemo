@@ -57,14 +57,15 @@ enum NDLSearchService {
 
     /// NDLの`dc:creator`は"氏名1, 氏名2著"のように末尾に役割表記（著／編等）が
     /// 付与されることが多い（pre-implementation-checkで確認）。FR-01の表示例
-    /// （「著者：岸見一郎, 古賀史健」）に合わせ、末尾の役割表記1文字を取り除く。
+    /// （「著者：岸見一郎, 古賀史健」）に合わせ、末尾の役割表記を取り除く。
+    /// 「スティーブン・R・コヴィー 著」のように役割の前へ空白が入る表記もあるため、空白も除く。
     private static func normalizeAuthor(_ raw: String?) -> String? {
         guard var value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
-        let roleSuffixes: [Character] = ["著", "編"]
-        if let last = value.last, roleSuffixes.contains(last) {
-            value.removeLast()
+        let roleSuffixes = ["共編著", "編著", "共著", "共編", "原著", "著", "編"]  // 長い表記から順に照合する
+        if let suffix = roleSuffixes.first(where: { value.hasSuffix($0) }) {
+            value = value.dropLast(suffix.count).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return value.isEmpty ? nil : value
     }

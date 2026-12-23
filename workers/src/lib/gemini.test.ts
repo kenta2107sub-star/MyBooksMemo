@@ -11,10 +11,12 @@ const env: Env = {
   WORKERS_SHARED_SECRET: "dummy-secret",
 };
 
+function partsResponse(parts: unknown[]): Response {
+  return Response.json({ candidates: [{ content: { parts } }] });
+}
+
 function successfulResponse(text: string): Response {
-  return Response.json({
-    candidates: [{ content: { parts: [{ text }] } }],
-  });
+  return partsResponse([{ text }]);
 }
 
 afterEach(() => {
@@ -26,6 +28,30 @@ describe("generateText", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(successfulResponse("  応答\n"));
 
     await expect(generateText("prompt", env)).resolves.toBe("応答");
+  });
+
+  it("複数のpartsに分かれた応答は順につないで返す", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      partsResponse([{ text: "・前半" }, { text: "の続き\n" }, { text: "・後半" }]),
+    );
+
+    await expect(generateText("prompt", env)).resolves.toBe("・前半の続き\n・後半");
+  });
+
+  it("思考の要約とテキスト以外のpartsは本文に含めない", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      partsResponse([{ text: "考え中", thought: true }, { inlineData: {} }, null, { text: "本文" }]),
+    );
+
+    await expect(generateText("prompt", env)).resolves.toBe("本文");
+  });
+
+  it("本文のpartsが1つもない応答は失敗する", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      partsResponse([{ text: "考え中", thought: true }]),
+    );
+
+    await expect(generateText("prompt", env)).rejects.toBeInstanceOf(GeminiRequestFailedError);
   });
 
   it("20,000 Unicodeコードポイントは返す", async () => {

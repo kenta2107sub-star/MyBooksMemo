@@ -9,6 +9,7 @@ extension APIError: Equatable {
              (.network, .network),
              (.unauthorized, .unauthorized),
              (.rateLimited, .rateLimited),
+             (.inputTooLong, .inputTooLong),
              (.serverError, .serverError),
              (.decodingError, .decodingError):
             return true
