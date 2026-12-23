@@ -18,8 +18,9 @@ concurrency:
 
 jobs:
   xctest:
-    runs-on: macos-26
-    timeout-minutes: 15
+    # arm64版（macos-26）は混雑で割り当てられないことが続いたため、Intel版を使う
+    runs-on: macos-26-intel
+    timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
