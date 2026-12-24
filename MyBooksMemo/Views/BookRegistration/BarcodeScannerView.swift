@@ -80,11 +80,14 @@ struct BarcodeScannerView: View {
                 // `handleDetection`は`@MainActor`（BarcodeScannerView自体が@MainActor）のため、
                 // 非isolatedなクロージャ型として直接渡すとactor隔離情報が失われる。
                 // デリゲートコールバックがどのスレッドから呼ばれても安全なよう、明示的にMainActorへホップする
-                DataScannerRepresentable(onCodeDetected: { code in
-                    Task { @MainActor in
-                        handleDetection(code)
+                DataScannerRepresentable(
+                    onVisible: { viewModel.isPaused = false },
+                    onCodeDetected: { code in
+                        Task { @MainActor in
+                            handleDetection(code)
+                        }
                     }
-                })
+                )
 
                 ScanGuideFrame()
                     .stroke(Color.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
@@ -142,29 +145,40 @@ struct BarcodeScannerView: View {
 
 /// VisionKitの`DataScannerViewController`をSwiftUIから使うためのラッパー（FR-01・architecture.md 4章）。
 private struct DataScannerRepresentable: UIViewControllerRepresentable {
+    var onVisible: () -> Void
     var onCodeDetected: (String) -> Void
 
-    func makeUIViewController(context: Context) -> DataScannerViewController {
-        let controller = DataScannerViewController(
-            recognizedDataTypes: [.barcode(symbologies: [.ean13])],
-            qualityLevel: .balanced,
-            recognizesMultipleItems: false,
-            isHighFrameRateTrackingEnabled: false,
-            isPinchToZoomEnabled: false,
-            isGuidanceEnabled: false,
-            isHighlightingEnabled: false
+    func makeUIViewController(context: Context) -> ScannerContainerController<DataScannerViewController> {
+        let coordinator = context.coordinator
+        return ScannerContainerController(
+            makeScanner: {
+                let controller = DataScannerViewController(
+                    recognizedDataTypes: [.barcode(symbologies: [.ean13])],
+                    qualityLevel: .balanced,
+                    recognizesMultipleItems: false,
+                    isHighFrameRateTrackingEnabled: false,
+                    isPinchToZoomEnabled: false,
+                    isGuidanceEnabled: false,
+                    isHighlightingEnabled: false
+                )
+                controller.delegate = coordinator
+                return controller
+            },
+            onReady: { [onVisible] controller in
+                onVisible()
+                try? controller.startScanning()
+            }
         )
-        controller.delegate = context.coordinator
-        return controller
     }
 
-    func updateUIViewController(_ uiViewController: DataScannerViewController, context: Context) {
-        guard !uiViewController.isScanning else { return }
-        try? uiViewController.startScanning()
-    }
+    func updateUIViewController(
+        _ uiViewController: ScannerContainerController<DataScannerViewController>, context: Context
+    ) {}
 
-    static func dismantleUIViewController(_ uiViewController: DataScannerViewController, coordinator: Coordinator) {
-        uiViewController.stopScanning()
+    static func dismantleUIViewController(
+        _ uiViewController: ScannerContainerController<DataScannerViewController>, coordinator: Coordinator
+    ) {
+        uiViewController.removeScanner()
     }
 
     func makeCoordinator() -> Coordinator {
@@ -185,6 +199,56 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
                 }
             }
         }
+    }
+}
+
+/// 画面に現れるたびに、スキャナーを新しく作って表示するコンテナ。
+/// 確認画面から左端のスワイプで戻ると、使い回した`DataScannerViewController`はカメラの映像が止まり、
+/// 読み取りもしなくなる（実機のiOS 27系で確認）。画面が隠れたら捨て、切り替えが終わってから作り直すことで、
+/// 戻ったときも最初に開いたときと同じ状態にする。
+final class ScannerContainerController<Scanner: UIViewController>: UIViewController {
+    private let makeScanner: () -> Scanner
+    private let onReady: (Scanner) -> Void
+    private var scanner: Scanner?
+
+    init(makeScanner: @escaping () -> Scanner, onReady: @escaping (Scanner) -> Void) {
+        self.makeScanner = makeScanner
+        self.onReady = onReady
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:)は使わない") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black  // 戻る途中など、カメラを映していない間の表示
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        removeScanner()
+        let scanner = makeScanner()
+        self.scanner = scanner
+        addChild(scanner)
+        scanner.view.frame = view.bounds
+        scanner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(scanner.view)
+        scanner.didMove(toParent: self)
+        onReady(scanner)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        removeScanner()
+    }
+
+    func removeScanner() {
+        guard let scanner else { return }
+        self.scanner = nil
+        scanner.willMove(toParent: nil)
+        scanner.view.removeFromSuperview()
+        scanner.removeFromParent()
     }
 }
 
