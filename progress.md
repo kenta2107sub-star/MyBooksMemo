@@ -70,7 +70,7 @@ Phase 8：Workers公開・実機受入完了（総合PASS）
 
 ```
 最終更新：2026-12-25（Workersの開発用ツールの更新に伴い、前提条件のNode.jsの版を更新）
-最終確認したタスク：Claude CodeのMacでの作業の整備
+最終確認したタスク：開始時の処理のクラウドでの動作確認
 ```
 
 | 日付 | 契機となった変更 | README の対応 |
@@ -94,6 +94,7 @@ Phase 8：Workers公開・実機受入完了（総合PASS）
 | 2026-12-25 | Claude Code用の`CLAUDE.md`と`.claude/settings.json`の追加 | 製品仕様・依存定義・セットアップ手順の変更なし。READMEのディレクトリ構成はエージェント用のファイルを載せていないため、README更新トリガー非該当 |
 | 2026-12-25 | Claude Codeのクラウドの動作確認の記録（`progress.md`だけの変更） | 製品仕様・依存定義・セットアップ手順の変更なし。README更新トリガー非該当 |
 | 2026-12-26 | Claude CodeのMacでの作業の整備（`CLAUDE.md`、`.claude/`、`.gitignore`） | 製品仕様・依存定義・セットアップ手順の変更なし。READMEのディレクトリ構成はエージェント用のファイルを載せていないため、README更新トリガー非該当 |
+| 2026-12-26 | 開始時の処理のクラウドでの動作確認の記録（`progress.md`だけの変更） | 製品仕様・依存定義・セットアップ手順の変更なし。README更新トリガー非該当 |
 
 READMEドリフト検出：`有効`
 
@@ -311,6 +312,9 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 | 2026-12-25 | ユーザーの承認後、Claudeが[PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/11)を`main`へマージした（`7d38ac6`）。手元の`main`も同じコミットへ更新し、PR #9〜#11のブランチを削除した |
 | 2026-12-26 | ユーザー承認：MacのClaude Codeでも作業しやすいように`CLAUDE.md`と開始時の処理を直し、`claude/local-setup`へコミット、pushしてPRを作る（この1件の承認。マージは含まない） |
 | 2026-12-26 | 開始時の処理を`.claude/hooks/session-start.sh`へ移した。フックはサンドボックスの外で動くため、サンドボックスの中から書き換えられない場所に置く。Macでは`workers/`の依存が`package-lock.json`と違うときに知らせるだけ、クラウドでは`npm ci`で入れる。導入済みの印（`.installed-lock`）は使わず、npmの記録とフォルダの有無で判定する。手元の写しで、一致・未導入・部品の欠け・版の違い・`node`なし・記録の破損・`npm ci`の失敗を確認した。`workers/`の型検査・テスト58件・dry-runと、`ios-build.sh build MyBooksMemo`が成功。新しい処理は、本物のクラウドでは未確認 |
+| 2026-12-26 | [PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/12)を`main`へマージした（`19a24f4`） |
+| 2026-12-26 | ユーザー承認：開始時の処理の動作確認の結果を`progress.md`に記録し、`claude/jolly-volta-eu4ew8`へコミット、pushしてPRを作る（この1件の承認。マージは含まない） |
+| 2026-12-26 | Claude Codeのクラウドの新しいセッション（`19a24f4`、Linux、Node.js v22.24.0）で開始時の処理を確認した。開始時のフックは3件とも終了コード0で、`npm ci`は実行されなかった。環境がキャッシュから起動し（ログの`resume-cached`）、`2279dfe`の時点で旧フックが入れた`workers/node_modules`が残っていて、`package-lock.json`と一致したため。同じスクリプトを`CLAUDE_PROJECT_DIR`を指定して動かすと、何も表示せず終了コード0で終わり、`node_modules`と`npm ci`のログは変わらなかった。`node_modules`のない写しでは、`npm ci`で入れて成功を表示し、2回目は飛ばした。`workers/`で`npm run typecheck`が成功、`npm test`は58件成功。検査の間に`sparrow.cloudflare.com`（2件）と`workers.cloudflare.com`（1件）への接続がクラウドの通信制限で拒否されたが、検査は正常に終了した。開始時のフックが自分で`npm ci`を実行する動きと、セッション再開時の動きは、本物のクラウドでは未確認 |
 
 ---
 
@@ -338,7 +342,10 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 
 <!-- セッション再開時にここを読めばすぐに作業を再開できる状態にする -->
 
-1. `claude/local-setup`のPRを確認し、本人がマージを判断する。マージ後、Claude Codeのクラウドの最初のセッションで、開始時の処理が`npm ci`を実行し、再開時は飛ばすことを確かめる
-2. 初回のカメラ許可の直後に「利用できません」と出ないかは未確認。確かめるにはアプリの入れ直しが要り、登録済みのデータが消えるため、別の端末へ入れる機会などに見る
+1. `claude/jolly-volta-eu4ew8`のPR（`progress.md`だけの変更）を確認し、本人がマージを判断する
+2. 開始時の処理で、クラウドで未確認の2つを、機会があれば見る。どちらも専用の作業は要らない
+   - 依存が`package-lock.json`と違う状態で始まったとき（`package-lock.json`を変えた後など）に、「`workers/`の依存を`npm ci`で入れた」と表示されるか
+   - セッションを再開したときに、`npm ci`を飛ばすか
+3. 初回のカメラ許可の直後に「利用できません」と出ないかは未確認。確かめるにはアプリの入れ直しが要り、登録済みのデータが消えるため、別の端末へ入れる機会などに見る
 
 承認なしの追加のPush・PR、マージ、App Store公開、Codex Cloud操作は行わない
