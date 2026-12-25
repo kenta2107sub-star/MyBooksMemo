@@ -17,11 +17,11 @@
 
 ## ランタイム
 
-- Node.js：22系（22.12以上を推奨）
+- Node.js：22系（22.19.0以上）
 - package manager：npm（`workers/package-lock.json`を使用）
-- 根拠：`workers/package-lock.json`内のWrangler、Vitest、Vite等がNode.js 22系を要求する
+- 根拠：`workers/package-lock.json`内のWranglerとMiniflareがNode.js 22.19.0以上を要求する
 
-READMEにはNode.js 20以上とあるが、Cloudではlockfileの厳しい条件を優先する。
+READMEの前提条件も同じ22.19.0以上にそろえている。
 Cloud UIの選択値とtask内の`node --version`実測値は分けて記録する。
 
 ## Setup方式

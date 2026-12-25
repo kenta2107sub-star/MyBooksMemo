@@ -40,7 +40,7 @@
 | 外部AI連携 | Google Gemini API（`gemini-3.1-flash-lite`、`fetch`直叩き） | ユーザー確定事項（Phase 1実測により無料枠内で安定動作を確認済み）。Google公式SDKは追加せず、Workersランタイム標準の`fetch`でHTTPS呼び出しする（Node.js専用SDKはWorkersのEdgeランタイムとの相性リスクがあるため回避） |
 | 型バリデーション | 手書きの型ガード関数（`lib/validate.ts`相当） | エンドポイントが3つ・リクエストボディの型が単純なため、zod等の追加は必須ではない。ただし将来的にリクエスト構造が複雑化した場合はzod導入を検討してよい（Phase 1では見送り） |
 
-> 開発用依存関係は`workers/package-lock.json`を正とし、`npm ci`でWrangler、TypeScript、Vitest、Cloudflare Workers用テスト環境を再現する。実行時バンドルに不要なサーバーフレームワークは追加しない。2026-09-10のnpm監査ではHigh 4件がCloudflare開発ツールチェーン（`@cloudflare/vitest-plugin`・`miniflare`・`wrangler`経由の`sharp`）に限定され、本番依存の監査結果は0件だった。強制修正、依存バージョンの後退、`sharp`の手動overrideは行わず、Cloudflare側が`sharp 0.35.4`以降を採用した時点、または2026-10-10までに再確認する。
+> 開発用依存関係は`workers/package-lock.json`を正とし、`npm ci`でWrangler、TypeScript、Vitest、Cloudflare Workers用テスト環境を再現する。実行時バンドルに不要なサーバーフレームワークは追加しない。2026-12-25に`wrangler` 4.177.0、`@cloudflare/vitest-plugin` 1.13.2、`vitest` 4.1.12へ更新し、npm監査は開発依存・本番依存とも0件になった。2026-09-10に期限付きで受容した`sharp`経由のHigh 4件も、この更新で解消した。`wrangler`と`miniflare`はNode.js 22.19.0以上を必要とする。
 
 ---
 

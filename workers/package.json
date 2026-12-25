@@ -10,9 +10,9 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.1.0",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
-    "wrangler": "^4.126.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }

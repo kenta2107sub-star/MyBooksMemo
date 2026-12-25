@@ -1,7 +1,7 @@
 # MyBooksMemo セキュリティレビュー
 
 実施日：2026-09-08  
-最終更新：2026-09-10
+最終更新：2026-12-25
 実行方式：Codex Security Plugin 標準リポジトリ再スキャン  
 対象：現行working tree全体 101ファイル  
 Coverage：`complete`
@@ -11,7 +11,7 @@ Coverage：`complete`
 - 要修正：0件
 - 受容済み残余リスク：1件（Low）
 - 認証先行修正：解消確認済み
-- npm監査：開発依存High 4件、本番依存0件（期限付きで受容）
+- npm監査：0件（2026-12-25。開発依存・本番依存とも）。2026-09-10に期限付きで受容したHigh 4件は解消済み
 
 公開Workersは誤った共有シークレットの401と、
 正しい共有シークレットによる3ルートの正常応答を確認済み。
@@ -60,6 +60,23 @@ Cloudflare側の要求量制限は検査していない。
 - 影響判定：開発・テスト・デプロイ用のツールチェーンであり、公開Workerの本番依存には含まれない
 - 対応：強制修正、依存バージョンの後退、`sharp`の手動overrideは行わない
 - 再確認：Cloudflare側が`sharp 0.35.4`以降を採用した時点、または2026-10-10のいずれか早い方
+- 結果：期限を過ぎた2026-12-25に再確認し、次の更新で解消した
+
+### 2026-12-25の再確認と更新
+
+| 監査の対象 | 更新前 | 更新後 |
+|---|---|---|
+| `npm audit`（開発依存を含む） | 12件（Critical 1、High 8、Moderate 3） | 0件 |
+| `npm audit --omit=dev`（本番依存） | 0件 | 0件 |
+
+- 更新前のCritical：`vite 8.2.2`。開発サーバーの公開時に遠隔からコードを実行される問題など
+- 更新前のHigh：`@cloudflare/vitest-plugin`、`miniflare`、`wrangler`、`sharp`、`undici`、`ws`、`zod`、`source-map-js`
+- 更新前のModerate：`vitest`、`@vitest/mocker`、`semver`
+- 更新した直接の依存：`wrangler` 4.126.0から4.177.0、`@cloudflare/vitest-plugin` 1.1.0から1.13.2、`vitest` 4.1.11から4.1.12
+- 更新した間接の依存（主なもの）：`vite` 8.4.6、`sharp` 0.35.5、`undici` 8.13.1、`ws` 8.23.1、`zod` 4.6.6、`source-map-js` 1.3.0、`semver` 7.8.6
+- 見送った更新：`vitest` 5系（メジャー更新のため）。4.1.12で監査は0件になる
+- 検証：`npm ci`、型検査、テスト58件、`npx wrangler deploy --dry-run`が成功。バンドルの大きさは更新前と同じ16.85 KiB
+- 影響範囲：`workers/src`は変更していない。Workersの再デプロイはしていない
 
 ## 本番Secretsの追加確認
 
