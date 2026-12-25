@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ \"$CLAUDE_CODE_REMOTE\" = \"true\" ] || exit 0; cd \"$CLAUDE_PROJECT_DIR/workers\" || exit 0; cmp -s package-lock.json node_modules/.installed-lock && exit 0; if npm ci >/tmp/workers-npm-ci.log 2>&1; then cp package-lock.json node_modules/.installed-lock; echo 'workers/ の依存を npm ci で入れた'; else echo 'workers/ の npm ci が失敗した。ログ: /tmp/workers-npm-ci.log'; fi",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/session-start.sh\"",
             "timeout": 300
           }
         ]
