@@ -83,7 +83,7 @@
 
 - Simulator検証：Xcode 15.2 / iOS SDK 17.2（2026-09-01の実測環境）
 - 所有者iPhoneへのインストール：USB接続を優先し、ロック解除、Macの信頼、Developer Modeを確認したうえでXcodeのRun destinationに安定して列挙されること
-- Node.js 20以上（`node -v` で確認）
+- Node.js 22.19.0以上（`node -v` で確認）
 - Google AI Studioで発行したGemini Auth key
 - Cloudflareアカウント（料金・カード要否は登録画面の最新表示を確認）
 - Apple Developer Programの有料Team

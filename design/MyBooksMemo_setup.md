@@ -129,8 +129,8 @@ Xcode（アプリを作るためのアプリ）に、上で用意した値を教
 node -v
 ```
 
-3. `v20.0.0` 以上のバージョン番号（例：`v20.11.0`）が表示されれば成功。何も表示されない、または「command not found」と出た場合は未インストールなので、`https://nodejs.org/` から「LTS」と書かれている方のインストーラーをダウンロードして実行し、再度 `node -v` を試す
-   - 何のため：この後使う `wrangler`（バージョン4系）を動かすために、Cloudflare公式が対応バージョンとしている `Node.js 20.0.0以上` を必要とするため（出典：`https://developers.cloudflare.com/workers/wrangler/install-and-update/`）
+3. `v22.19.0` 以上のバージョン番号（例：`v22.23.5`）が表示されれば成功。何も表示されない、または「command not found」と出た場合は未インストールなので、`https://nodejs.org/` から「LTS」と書かれている方のインストーラーをダウンロードして実行し、再度 `node -v` を試す
+   - 何のため：この後使う `wrangler`（バージョン4系）を動かすために、`Node.js 22.19.0以上` が必要なため（根拠：`wrangler` 4.177.0のパッケージ情報にある `engines` の指定）
 
 ### 2.3 プロジェクトのWorkersフォルダに移動する
 
@@ -198,7 +198,7 @@ npx wrangler secret list
 公開`/chat`・`/summarize`・`/advice`は、正しい共有シークレットでHTTP 200かつ非空応答を返すことを確認した。誤った共有シークレットではHTTP 401の`unauthorized`を返す。所有者iPhoneの実機画面でGemini応答の反映と通信失敗後の復旧・再試行を確認した。Workers URLと秘密値はコマンド履歴、ログ、報告に残さない。
 
 ### うまくいかないとき
-- `npm ci` で大量のエラーが出る → `node -v` を再確認し、Node.jsのバージョンが20以上になっているか確認する
+- `npm ci` で大量のエラーが出る → `node -v` を再確認し、Node.jsのバージョンが22.19.0以上になっているか確認する
 - `wrangler login` でブラウザが開かない → ターミナルに表示されたURLを手動でコピーしてブラウザに貼り付けて開く
 - `wrangler deploy` で「Unauthorized」と出る → `npx wrangler login` を実行し直す
 - 秘密の値を間違えて登録してしまった → 同じ `wrangler secret put` コマンドをもう一度実行すれば上書きできる（削除してから登録し直す必要はない）
