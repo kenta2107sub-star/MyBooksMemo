@@ -197,7 +197,7 @@ final class MemoEditorFlowTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 
-        await waitUntil(seconds: 10) { self.findPaper(in: window)?.isFirstResponder == true }
+        await waitUntil { self.findPaper(in: window)?.isFirstResponder == true }
 
         let paper = try XCTUnwrap(findPaper(in: window))
         paper.layoutIfNeeded()
@@ -251,12 +251,13 @@ final class MemoEditorFlowTests: XCTestCase {
     }
 
     private func waitUntil(
-        seconds: Double = 2,
         _ condition: @escaping @MainActor () -> Bool,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async {
-        for _ in 0..<Int(seconds * 100) {
+        // CIの機械が遅いと、スタブの応答でも数秒かかる。条件がそろえばすぐに戻る
+        let deadline = Date.now.addingTimeInterval(30)
+        while Date.now < deadline {
             if condition() { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }

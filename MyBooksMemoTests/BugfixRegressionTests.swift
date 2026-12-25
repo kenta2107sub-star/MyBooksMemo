@@ -478,7 +478,9 @@ final class BugfixRegressionTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) async {
-        for _ in 0..<200 {
+        // CIの機械が遅いと、スタブの応答でも数秒かかる。条件がそろえばすぐに戻る
+        let deadline = Date.now.addingTimeInterval(30)
+        while Date.now < deadline {
             if condition() { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
