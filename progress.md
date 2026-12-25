@@ -91,6 +91,7 @@ Phase 8：Workers公開・実機受入完了（総合PASS）
 | 2026-12-25 | B13の修正、確認画面の戻るボタンの追加、iOSアプリの実機確認の完了 | Claude Codeが機能・使い方を部分更新。よくある問題・技術スタック・環境変数・ディレクトリ構成・セットアップ手順は変更なしのため該当なしと判断 |
 | 2026-12-25 | Workersの開発用ツールの更新 | Claude Codeが前提条件のNode.jsを20以上から22.19.0以上へ更新（`wrangler` 4.177.0の条件）。技術スタックは版を書いていないため該当なし。機能・使い方・環境変数・ディレクトリ構成・セットアップのコマンドは変更なしのため該当なしと判断 |
 | 2026-12-25 | Codex向けの手順（`.codex/`の3ファイル）の更新 | 製品仕様・依存定義・セットアップ手順の変更なし。README更新トリガー非該当 |
+| 2026-12-25 | Claude Code用の`CLAUDE.md`と`.claude/settings.json`の追加 | 製品仕様・依存定義・セットアップ手順の変更なし。READMEのディレクトリ構成はエージェント用のファイルを載せていないため、README更新トリガー非該当 |
 
 READMEドリフト検出：`有効`
 
@@ -299,6 +300,9 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 | 2026-12-25 | ユーザーの承認後、Claudeが[PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/8)を`main`へマージした（`f09f2ba`）。iOSのCIは対象外のため動いていない。手元の`main`も同じコミットへ更新した。Workersのデプロイはしていない |
 | 2026-12-25 | ユーザー承認後、マージ済みのブランチ（PR #1〜#8）をGitHubの8本と手元の4本とも削除した |
 | 2026-12-25 | ユーザー承認：`.codex/`の3ファイル（`ui-ux-pro-max`と`swiftui-pro`の使い分け。2026-12-04の変更）と`progress.md`を`codex/update-ui-skill-guidance`へコミットし、pushしてPRを作る（この1件の承認。マージは含まない） |
+| 2026-12-25 | ユーザーの承認後、Claudeが[PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/9)を`main`へマージした（`1f960f2`）。文書だけの変更で、テストとiOSのCIは動かしていない。手元の`main`も同じコミットへ更新した |
+| 2026-12-25 | ユーザー承認：Claude Codeのクラウドで作業できるように、`CLAUDE.md`と`.claude/settings.json`を追加してGit管理し、`codex/claude-code-cloud-setup`へコミット、pushしてPRを作る（この1件の承認。マージは含まない）。`AGENTS.md`と`.codex/`はCodex用のまま変えない |
+| 2026-12-25 | `.claude/settings.json`のフックは、クラウドで始めたときだけ`workers/`で`npm ci`を実行する。手元の写しで、Macでは何もしない、クラウドの変数で導入する、2回目は飛ばす、失敗しても止めない、の4通りを確認した。本物のクラウドでは未確認 |
 
 ---
 
@@ -326,7 +330,7 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 
 <!-- セッション再開時にここを読めばすぐに作業を再開できる状態にする -->
 
-1. `codex/update-ui-skill-guidance`のPRを確認し、本人がマージを判断する。文書だけの変更のため、iOSのCIは動かない
+1. `codex/claude-code-cloud-setup`のPRを確認し、本人がマージを判断する。マージ後、Claude Codeのクラウドの最初のセッションで、`CLAUDE.md`の読み込み、`npm ci`のフック、`node --version`（22.19.0以上）、`workers/`の型検査とテストを確かめる
 2. 初回のカメラ許可の直後に「利用できません」と出ないかは未確認。確かめるにはアプリの入れ直しが要り、登録済みのデータが消えるため、別の端末へ入れる機会などに見る
 
 承認なしの追加のPush・PR、マージ、App Store公開、Codex Cloud操作は行わない
