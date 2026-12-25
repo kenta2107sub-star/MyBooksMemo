@@ -310,7 +310,7 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 | 2026-12-25 | Claude Codeのクラウドのセッション（`2279dfe`、Linux）で動作を確認した。`CLAUDE.md`は開始時に読み込まれ、フックは`npm ci`の成功を表示し、`workers/node_modules`に導入済みの印（`package-lock.json`と同じ内容）を残した。Node.jsはv22.24.0（条件は22.19.0以上）。`workers/`で`npm run typecheck`が成功、`npm test`は58件成功、`npx wrangler deploy --dry-run`が成功（デプロイはしていない）。3つの検査の間に`workers.cloudflare.com`への接続が1件、クラウドの通信制限で拒否されたが、検査はどれも正常に終了した。セッション再開時にフックが`npm ci`を飛ばす動きは、クラウドでは未確認 |
 | 2026-12-25 | ユーザーの承認後、Claudeが[PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/11)を`main`へマージした（`7d38ac6`）。手元の`main`も同じコミットへ更新し、PR #9〜#11のブランチを削除した |
 | 2026-12-26 | ユーザー承認：MacのClaude Codeでも作業しやすいように`CLAUDE.md`と開始時の処理を直し、`claude/local-setup`へコミット、pushしてPRを作る（この1件の承認。マージは含まない） |
-| 2026-12-26 | 開始時の処理を`.claude/session-start.sh`へ移した。Macでは`workers/`の依存が`package-lock.json`と違うときに知らせるだけ、クラウドでは`npm ci`で入れる。導入済みの印（`.installed-lock`）は使わず、npmの記録とフォルダの有無で判定する。手元の写しで、一致・未導入・部品の欠け・版の違い・`node`なし・記録の破損・`npm ci`の失敗を確認した。`workers/`の型検査・テスト58件・dry-runと、`ios-build.sh build MyBooksMemo`が成功。新しい処理は、本物のクラウドでは未確認 |
+| 2026-12-26 | 開始時の処理を`.claude/hooks/session-start.sh`へ移した。フックはサンドボックスの外で動くため、サンドボックスの中から書き換えられない場所に置く。Macでは`workers/`の依存が`package-lock.json`と違うときに知らせるだけ、クラウドでは`npm ci`で入れる。導入済みの印（`.installed-lock`）は使わず、npmの記録とフォルダの有無で判定する。手元の写しで、一致・未導入・部品の欠け・版の違い・`node`なし・記録の破損・`npm ci`の失敗を確認した。`workers/`の型検査・テスト58件・dry-runと、`ios-build.sh build MyBooksMemo`が成功。新しい処理は、本物のクラウドでは未確認 |
 
 ---
 

@@ -4,6 +4,9 @@
 #   クラウド（CLAUDE_CODE_REMOTE が true）: 違うときに npm ci で入れる
 #   Mac: 違うときに知らせるだけで、何も変えない
 # どの場合も終了コード 0 で終え、セッションを止めない。
+#
+# フックはサンドボックスの外で動く。サンドボックスの中から書き換えられないように、
+# 書き込みが禁止されている .claude/hooks/ に置く。
 
 cd "$CLAUDE_PROJECT_DIR/workers" 2>/dev/null || {
   echo "workers/ へ移動できず、依存を確かめられなかった"

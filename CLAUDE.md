@@ -25,7 +25,7 @@ README の更新が要るかは、`.codex/flow.md` の「README の最新化ル�
 
 - 設計書、README、`progress.md` は、対応するコードと同じコミットに含める
 - `workers/` を変えたら、`workers/` で `npm run typecheck`、`npm test`、`npx wrangler deploy --dry-run` を通す。`npm run deploy --dry-run` は `--dry-run` が渡らず、本物のデプロイになる
-- 開始時に `.claude/session-start.sh` が `workers/` の依存を確かめる。何も表示されなければ、`package-lock.json` と合っている
+- 開始時に `.claude/hooks/session-start.sh` が `workers/` の依存を確かめる。何も表示されなければ、`package-lock.json` と合っている
 - クラウドと Mac の作業は、片方を `main` へマージしてから、もう片方を始める。どちらも `progress.md` を変えるので、並行すると競合する
 - バグは、ログや再現テストで原因を確かめてから直す。3回直しても直らなければ、止まって相談する
 - 文書とコードが食い違うときはコードに従い、見つけた食い違いを最後の返答で挙げる
@@ -49,7 +49,7 @@ push と PR の作成は、依頼に書かれていなければ、作業の始�
 - `workers/` の依存が違うと表示されたら、`npm ci` で入れ直してから検査する。npm の通信には `allowed_domains` に `registry.npmjs.org` を付ける
 - `wrangler` は、`WRANGLER_LOG_PATH` を `$TMPDIR` の下にして動かす。付けないと、ログを書けずに EPERM が出る
 - iOS のコードを変えたら、`ios-build.sh test MyBooksMemo` で確かめる。`AGENTS.md` の `xcodebuild` の手順の代わりに使う。対象はリポジトリ本体のフォルダに固定なので、iOS の作業は worktree ではなく本体で行う
-- `.claude/settings.json` は、サンドボックスの中の git から書き換えられない。このファイルが変わる取り込みやブランチの切り替えが失敗したら、打つコマンドを本人に渡す。開始時の処理は `.claude/session-start.sh` の側で変える
+- `.claude/settings.json` と `.claude/hooks/` は、サンドボックスの中の git から書き換えられない。フックはサンドボックスの外で動くので、この保護を保つため、フックから呼ぶスクリプトは `.claude/hooks/` に置く。これらが変わる取り込みやブランチの切り替えが失敗したら、打つコマンドを本人に渡す
 
 ## クラウドでの作業
 

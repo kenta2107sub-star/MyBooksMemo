@@ -69,4 +69,6 @@ venv/
 !/.claude/
 /.claude/*
 !/.claude/settings.json
-!/.claude/session-start.sh
+!/.claude/hooks/
+/.claude/hooks/*
+!/.claude/hooks/session-start.sh
