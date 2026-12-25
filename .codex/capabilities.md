@@ -53,8 +53,15 @@ Phase 0 で利用可否を確認し、利用できない場合は `security-revi
 | `performance-optimization` | 計測でボトルネックを確認した後 |
 | `ci-cd-and-automation` | CI/CDを構築・変更するとき |
 | `observability-and-instrumentation` | 本番ログ、メトリクス、アラートを整備するとき |
-| `ui-ux-pro-max` | Web・モバイルのUI設計と実装時 |
+| `ui-ux-pro-max` | UIの全体方針、具体的な見た目・操作・アクセシビリティを判断するとき |
+| `swiftui-pro` | SwiftUIの状態管理・画面遷移・アクセシビリティ・API互換性・描画性能等に関わる実装や修正の対象限定確認 |
 | `imagegen` | 写真、イラスト、テクスチャ等のビットマップ素材が必要なとき |
+
+### SwiftUIとUI設計の使い分け
+
+- [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)：新規画面や全体の方向決めは `--design-system`、局所的な課題は `--domain`、実装固有の相談は確認済みの `--stack swiftui` 等を使う。小修正で既存方針を作り直さず、構成が不明なら根拠なくWeb系に振らない。検索結果は提案として扱い、製品やプラットフォームとの適合を確かめてから採用する。
+- [SwiftUI Pro](https://github.com/twostraws/SwiftUI-Agent-Skill)：利用可能なら正式レビュー前に変更の範囲だけ確認し、必要な参照資料だけ読む。対応OS・XcodeのSDK・プロジェクトのSwiftモードに合う提案を採用し、最低対応OSやSwiftモードを無断で上げない。依頼外の最新化は提案に留める。利用不可ならAppleの資料・既存実装で確認し、スキルを実行したとは扱わない。
+- このプロジェクトでは、SwiftUIを対象にするのはiOS側のUI。WorkersのAPIや処理ロジックだけの変更に、この2スキルを必須としない。
 
 ## 調査・ドキュメント確認
 
