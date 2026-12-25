@@ -7,6 +7,8 @@ import PhotosUI
 // NDL API・SwiftData永続化は行わない。
 struct ManualEntryFormView: View {
     let initialDraft: BookDraft
+    /// スキャン・確認画面から進んだ場合はtrue。左上を戻るボタンに使い、キャンセルを右上に置く
+    let isPushed: Bool
     var onSaved: (BookDraft) -> Void
     var onCancel: () -> Void
 
@@ -16,8 +18,14 @@ struct ManualEntryFormView: View {
 
     private enum Field { case title, author }
 
-    init(initialDraft: BookDraft = BookDraft(), onSaved: @escaping (BookDraft) -> Void, onCancel: @escaping () -> Void) {
+    init(
+        initialDraft: BookDraft = BookDraft(),
+        isPushed: Bool = false,
+        onSaved: @escaping (BookDraft) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
         self.initialDraft = initialDraft
+        self.isPushed = isPushed
         self.onSaved = onSaved
         self.onCancel = onCancel
         _viewModel = State(initialValue: ManualEntryFormViewModel(initialDraft: initialDraft))
@@ -59,8 +67,9 @@ struct ManualEntryFormView: View {
         .background(BookTheme.background.ignoresSafeArea())
         .navigationTitle("本を登録")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)  // 戻るボタンを「＜」だけにする
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
+            ToolbarItem(placement: isPushed ? .navigationBarTrailing : .navigationBarLeading) {
                 Button("キャンセル") { onCancel() }
                     .foregroundStyle(BookTheme.primary)
             }

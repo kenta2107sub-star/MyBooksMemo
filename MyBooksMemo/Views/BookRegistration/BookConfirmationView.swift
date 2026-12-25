@@ -44,8 +44,9 @@ struct BookConfirmationView: View {
         .background(BookTheme.background.ignoresSafeArea())
         .navigationTitle("書誌情報の確認")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)  // 戻るボタンを「＜」だけにする（前の画面に見出しがなく、英語の「Back」が出るため）
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button("キャンセル") { onCancel() }
                     .foregroundStyle(BookTheme.primary)
             }

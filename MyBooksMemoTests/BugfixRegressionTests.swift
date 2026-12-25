@@ -1,5 +1,6 @@
 import XCTest
 import SwiftData
+import SwiftUI
 @testable import MyBooksMemo
 
 // 2026-12-23のバグ洗い出しで直した不具合の再発防止テスト。
@@ -107,6 +108,23 @@ final class BugfixRegressionTests: XCTestCase {
 
         XCTAssertEqual(scanner.state, .scanning)
         _ = await task.value
+    }
+
+    @MainActor
+    func test_確認画面から戻るとスキャナーを作り直して読み取りを始める() async throws {
+        let log = ScannerLog()
+        let model = ScannerNavigationModel()
+        try show(ScannerNavigationView(model: model) { FakeScannerContainer(log: log) })
+        await waitUntil { log.started.count == 1 }
+        XCTAssertNotNil(log.started[0].parent)
+
+        model.path = [1]
+        await waitUntil { log.started[0].parent == nil }
+        model.path = []
+        await waitUntil { log.started.count == 2 }
+
+        XCTAssertFalse(log.started[0] === log.started[1])
+        XCTAssertNotNil(log.started[1].view.window)
     }
 
     // MARK: - 著者名の役割表記
@@ -379,6 +397,21 @@ final class BugfixRegressionTests: XCTestCase {
 
     // MARK: - 補助
 
+    private var window: UIWindow?
+
+    @MainActor
+    private func show(_ view: some View) throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        self.window = window
+        addTeardownBlock { @MainActor in
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+    }
+
     private var containers: [ModelContainer] = []
 
     @MainActor
@@ -454,4 +487,36 @@ final class BugfixRegressionTests: XCTestCase {
         }
         XCTFail("条件がタイムアウトまでに成立しませんでした", file: file, line: line)
     }
+}
+
+/// 読み取りを始めたスキャナーの記録（カメラのないシミュレータでは、空の画面で代用する）
+@MainActor
+private final class ScannerLog {
+    var started: [UIViewController] = []
+}
+
+@Observable
+private final class ScannerNavigationModel {
+    var path: [Int] = []
+}
+
+private struct ScannerNavigationView<Root: View>: View {
+    @Bindable var model: ScannerNavigationModel
+    @ViewBuilder var root: Root
+
+    var body: some View {
+        NavigationStack(path: $model.path) {
+            root.navigationDestination(for: Int.self) { _ in Text("確認画面") }
+        }
+    }
+}
+
+private struct FakeScannerContainer: UIViewControllerRepresentable {
+    let log: ScannerLog
+
+    func makeUIViewController(context: Context) -> ScannerContainerController<UIViewController> {
+        ScannerContainerController(makeScanner: { UIViewController() }, onReady: { [log] in log.started.append($0) })
+    }
+
+    func updateUIViewController(_ uiViewController: ScannerContainerController<UIViewController>, context: Context) {}
 }
