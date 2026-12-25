@@ -378,7 +378,7 @@ body: {
 #### FR-09：`POST /advice`
 
 **認証**：要（`X-Shared-Secret`）
-**呼び出し元**：`CloudflareWorkersClient.generateAdvice(bookTitle:memoContent:conversationTurns:)`（`MemoEditorViewModel`のDLG-04「いいえ」選択時、または`AIChatViewModel`の対話終了時にバックグラウンドで呼ばれる。画面遷移をブロックしないFire-and-forget呼び出し）
+**呼び出し元**：`CloudflareWorkersClient.generateAdvice(bookTitle:memoContent:conversationTurns:)`（`BookDetailViewModel.handle(_:context:)`がメモの保存を受け取ったとき、または`AIChatViewModel`の対話終了時にバックグラウンドで呼ばれる。画面遷移をブロックしないFire-and-forget呼び出し）
 
 **リクエスト**
 
@@ -460,7 +460,7 @@ MyBooksMemo/
 │   ├── BookDetail/
 │   │   ├── BookDetailView.swift             # 【流用】UIロジックは変更不要
 │   │   ├── MemoListView.swift               # 【流用】UIロジックは変更不要
-│   │   ├── MemoEditorView.swift             # 【変更】保存処理をModelContext経由に、アドバイス生成トリガーを実API呼び出しに置き換え
+│   │   ├── MemoEditorView.swift             # 【変更】1枚の紙に書く画面。「完了」・下へ払う操作・背面への移動で保存する
 │   │   └── SummaryView.swift                # 【変更・追加】要約生成を実API呼び出しに。ERR-12/13/14のエラー表示UIを新規追加（現モックには存在しない）
 │   └── AIChat/
 │       └── AIChatView.swift                 # 【変更】固定質問リストを実/chat呼び出しに、モック用エラープレビューUIを除去
@@ -469,7 +469,7 @@ MyBooksMemo/
 │   ├── BookRegistrationViewModel.swift      # 【変更】ScanPreviewStateを実状態（権限・NDL結果）に置き換え
 │   ├── ManualEntryFormViewModel.swift       # 【流用】バリデーションロジックは変更不要
 │   ├── BookDetailViewModel.swift            # 【変更】confirmDelete()にModelContext操作を追加（1-3参照）
-│   ├── MemoEditorViewModel.swift            # 【変更】save()の保存先をModelContext経由に、CloudflareWorkersClient呼び出しを追加
+│   ├── MemoEditorViewModel.swift            # 【変更】紙の文字列と項目の変換、close()での保存と結果の判定
 │   ├── AIChatViewModel.swift                # 【変更】固定質問→実/chat呼び出し、ConversationLog保存をModelContext経由に
 │   └── SummaryViewModel.swift               # 【変更・追加】実/summarize呼び出し、エラー状態プロパティを新規追加
 ├── Services/                                # 【新規ディレクトリ】
@@ -484,6 +484,7 @@ MyBooksMemo/
 │   ├── BookCoverView.swift                  # 【流用】変更不要
 │   ├── GridPaperBackground.swift            # 【流用】変更不要（UI装飾のみ）
 │   ├── NotebookTexture.swift                # 【流用】変更不要（UI装飾のみ）
+│   ├── PaperTextEditor.swift                # 【新規】行頭に「・」を表示する入力欄（UITextView）
 │   ├── NavigationBarAppearanceConfigurator.swift # 【流用】変更不要
 │   ├── Theme.swift                          # 【流用】変更不要
 │   └── MockData.swift                       # 【削除】3-4参照
@@ -641,11 +642,37 @@ final class AdviceGenerationStore {
 
 `AdviceDisplayState`・`AdviceFailureReason`（モックの`MemoEntry.swift`に定義済み）はそのまま流用してよいが、定義場所を`MemoEntry.swift`から`BookDetailViewModel.swift`（またはUtilities配下の独立ファイル）に移動する。
 
-**`MemoEditorViewModel`の見出し**：`screenTitle`（当日は「今日のメモ」、それ以外は「メモの編集」）と`editingLabel`（既存メモの編集時だけ、当日は「本日分を編集しています」、それ以外は「この日のメモを編集しています」）を持つ。当日かどうかは画面を開いた時点で決める（2026-12-23追加）。
+**`MemoEditorViewModel`（2026-12-26全面改訂）**
 
-**`MemoEditorViewModel`・`AIChatViewModel`**：`triggerAdviceGeneration()`の呼び出し元を`memo.triggerAdviceGeneration()`（モデルメソッド）から`bookDetailViewModel.triggerAdviceGeneration(for: memo)`（ViewModelメソッド）に置き換える。`AIChatViewModel`の`send()`内の固定質問取得（`askNextQuestion()`）を、`CloudflareWorkersClient.chat()`への実呼び出しに置き換える。最初の質問を受信するまで送信不可とし、送信時に成立した往復を一度だけ保持する。再試行は同じ履歴を再送して重複追加しない。`endConversation()`・`finishAfterLimitReached()`・`saveIfNeeded()`は、次の質問の失敗または応答待ちで終了した場合も送信済み往復を保存し、終了後の応答を反映しないようにする。往復上限は5回のままとする。
+```swift
+enum MemoEditorOutcome {
+    case unchanged(MemoEntry?)      // 内容が同じ。何も書かずに閉じた新規メモではnil
+    case keptOriginal               // すべて消して閉じたため、元の内容を残した
+    case saved(MemoEntry, addedItemIndices: Set<Int>, undo: MemoSaveUndo)
+    case failed                     // ERR-21
+}
 
-`AIChatViewModel`の最初の質問は、初期化子ではなく`startIfNeeded()`で取得し、`AIChatView`の`onAppear`から呼ぶ。Viewの初期化は親の再評価のたびに走るため、初期化子で通信を始めると`/chat`が余分に送られる。`saveIfNeeded()`は、同じ本・同じ日の`ConversationLog`があれば`turns`を新しい対話で置き換え、2件以上あれば1件に減らす（FR-04 Step6、2026-12-23追加）。
+var text: String                                        // 紙の文字列。既存メモは「項目を改行で連結＋末尾の改行」
+static func items(from text: String) -> [String]        // 改行で分け、空白だけの行を除く
+func persistDraft(context: ModelContext)                // 背面へ回るとき。画面は開いたまま
+func close(context: ModelContext) -> MemoEditorOutcome? // 閉じるとき。2回目以降はnil
+```
+
+- `screenTitle`は、当日なら「今日のメモ」、それ以外は「メモの編集」。当日かどうかは画面を開いた時点で決める
+- 書き込み先は、`Book.memo(on:)`で保存のたびに探し直す。画面を開いた後にその日のメモができていても、2件にしない
+- 変更の有無は、開いた時点の`contentItems`を同じ規則で項目に分けて比べる。改行を含む古い項目は、書き換えなければ分けない
+- 変更なし・空で閉じた場合は、`persistDraft`で保存した書きかけを開いた時点の状態へ戻す
+- 「完了」と下へ払う操作の両方を1か所で扱うため、`MemoEditorView`は`onDisappear`からも`close`を呼ぶ。結果は`onClose`で呼び出し元へ1回だけ渡す
+
+**`PaperTextEditor`（2026-12-26追加）**：SwiftUIの`TextEditor`では行頭の印とカーソルの位置を扱えないため、`UITextView`（TextKit 1）を`UIViewRepresentable`で包む。「・」は`caretRect(for:)`で求めた各項目の先頭の行に、ラベルとして置く。日本語の変換中は、外から文字列を書き換えない。ウィンドウに載った時点で1回だけフォーカスする。
+
+**SCR-06を閉じた後（`BookDetailViewModel`、2026-12-26追加）**：`handle(_:context:)`が`MemoEditorOutcome`を受け取り、`notice`（通知）、`highlight`（色づける項目）、`savedCount`（触覚のきっかけ）を更新し、必要ならアドバイスを生成する。`undoSave(context:)`は、`MemoSaveUndo`の項目とアドバイスへ戻し、`AdviceGenerationStore.restore`で保存前の生成状態に戻す。保存前が生成中だった場合は、元の内容で生成し直す。
+
+**本棚からの直接入力（2026-12-26追加）**：`BookshelfViewModel.quickMemoBook(lastWrittenBookID:)`が対象の本を選ぶ。`MemoEntry.date`は日の値だけを持つため、同じ日に2冊以上書いた場合は、最後にメモを保存した本の`id`を`UserDefaults`（キー`lastWrittenBookID`）から読んで決める。SwiftDataのモデルは変更しない。`BookshelfView`は遷移先を`BookRoute`（本と`MemoEditorOutcome`）で持ち、SCR-06を閉じる間に、アニメーションなしでSCR-05へ切り替える。
+
+**`AIChatViewModel`**：`triggerAdviceGeneration()`の呼び出し元を`memo.triggerAdviceGeneration()`（モデルメソッド）から`bookDetailViewModel.triggerAdviceGeneration(for: memo)`（ViewModelメソッド）に置き換える。`AIChatViewModel`の`send()`内の固定質問取得（`askNextQuestion()`）を、`CloudflareWorkersClient.chat()`への実呼び出しに置き換える。最初の質問を受信するまで送信不可とし、送信時に成立した往復を一度だけ保持する。再試行は同じ履歴を再送して重複追加しない。`endConversation()`・`finishAfterLimitReached()`・`saveIfNeeded()`は、次の質問の失敗または応答待ちで終了した場合も送信済み往復を保存し、終了後の応答を反映しないようにする。往復上限は5回のままとする。
+
+`AIChatViewModel`の最初の質問は、初期化子ではなく`startIfNeeded()`で取得し、`AIChatView`の`onAppear`から呼ぶ。Viewの初期化は親の再評価のたびに走るため、初期化子で通信を始めると`/chat`が余分に送られる。`saveIfNeeded()`は、同じ本・同じ日の`ConversationLog`があれば`turns`を新しい対話で置き換え、2件以上あれば1件に減らす（FR-04 Step6、2026-12-23追加）。アドバイスの生成は、この対話の記録を保存したときだけ依頼する（2026-12-26変更）。
 
 ### 3-3. Cloudflare Workersのモジュール構成
 
@@ -983,7 +1010,7 @@ export function isAdviceRequest(body: unknown): body is AdviceRequest {
 |---|---|---|---|
 | `title`（FR-02） | `trimmingCharacters(in: .whitespacesAndNewlines)`後に空文字なら不可 | `ManualEntryFormViewModel.validate()` | ERR-06 |
 | `author`（FR-02） | 未入力時は`"著者不明"`を自動代入（バリデーションエラーにはしない） | `BookDraft.makeBook()` | — |
-| `contentItems`（FR-03） | 各要素を`trimmingCharacters(in: .whitespacesAndNewlines)`後、空文字要素を除外。除外後1件も残らなければ不可 | `MemoEditorViewModel.validate()`／`save()` | ERR-08 |
+| `contentItems`（FR-03） | 改行で分けた各行を`trimmingCharacters(in: .whitespacesAndNewlines)`後、空文字の行を除外。1件も残らなければ保存せず、既存のメモも変えない | `MemoEditorViewModel.close(context:)` | — |
 
 いずれも「保存直前にクライアント側で検証する」という設計であり、Workers側では対応するバリデーションを行わない（メモ・書籍登録はSwiftDataのみで完結しWorkersを経由しないため）。
 

@@ -51,6 +51,8 @@ enum BookTheme {
     static let border = Color(hex: "E6D5BE")
     /// エラー・削除：ブリックレッド
     static let error = Color(hex: "B3452C")
+    /// インクブラウン地の通知に置く操作の文字（basic_design.md 5.2。コントラスト比9.85:1）
+    static let noticeAction = Color(hex: "FFD9A8")
 
     /// 「今日のアドバイス」付箋の背景色ローテーション（basic_design.md 5.2、2026-08-18更新）。
     /// メモ一覧の表示順（日付降順のインデックス、0始まり）に応じて4色を周期的に適用する。
