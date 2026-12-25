@@ -62,9 +62,13 @@ venv/
 !.codex/
 !.codex/**
 .codex/eval/results/
+.codex/**/.DS_Store
 
-# Claude Code（Mac・クラウド共通）の指示と、クラウド開始時の設定だけをGit管理する
+# Claude Code（Mac・クラウド共通）の指示と、開始時の処理だけをGit管理する
 !/CLAUDE.md
 !/.claude/
 /.claude/*
 !/.claude/settings.json
+!/.claude/hooks/
+/.claude/hooks/*
+!/.claude/hooks/session-start.sh
