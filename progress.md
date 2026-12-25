@@ -70,7 +70,7 @@ Phase 8：Workers公開・実機受入完了（総合PASS）
 
 ```
 最終更新：2026-12-25（Workersの開発用ツールの更新に伴い、前提条件のNode.jsの版を更新）
-最終確認したタスク：Workersの開発用ツールの更新
+最終確認したタスク：Claude Codeのクラウドの動作確認の記録
 ```
 
 | 日付 | 契機となった変更 | README の対応 |
@@ -92,6 +92,7 @@ Phase 8：Workers公開・実機受入完了（総合PASS）
 | 2026-12-25 | Workersの開発用ツールの更新 | Claude Codeが前提条件のNode.jsを20以上から22.19.0以上へ更新（`wrangler` 4.177.0の条件）。技術スタックは版を書いていないため該当なし。機能・使い方・環境変数・ディレクトリ構成・セットアップのコマンドは変更なしのため該当なしと判断 |
 | 2026-12-25 | Codex向けの手順（`.codex/`の3ファイル）の更新 | 製品仕様・依存定義・セットアップ手順の変更なし。README更新トリガー非該当 |
 | 2026-12-25 | Claude Code用の`CLAUDE.md`と`.claude/settings.json`の追加 | 製品仕様・依存定義・セットアップ手順の変更なし。READMEのディレクトリ構成はエージェント用のファイルを載せていないため、README更新トリガー非該当 |
+| 2026-12-25 | Claude Codeのクラウドの動作確認の記録（`progress.md`だけの変更） | 製品仕様・依存定義・セットアップ手順の変更なし。README更新トリガー非該当 |
 
 READMEドリフト検出：`有効`
 
@@ -303,6 +304,9 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 | 2026-12-25 | ユーザーの承認後、Claudeが[PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/9)を`main`へマージした（`1f960f2`）。文書だけの変更で、テストとiOSのCIは動かしていない。手元の`main`も同じコミットへ更新した |
 | 2026-12-25 | ユーザー承認：Claude Codeのクラウドで作業できるように、`CLAUDE.md`と`.claude/settings.json`を追加してGit管理し、`codex/claude-code-cloud-setup`へコミット、pushしてPRを作る（この1件の承認。マージは含まない）。`AGENTS.md`と`.codex/`はCodex用のまま変えない |
 | 2026-12-25 | `.claude/settings.json`のフックは、クラウドで始めたときだけ`workers/`で`npm ci`を実行する。手元の写しで、Macでは何もしない、クラウドの変数で導入する、2回目は飛ばす、失敗しても止めない、の4通りを確認した。本物のクラウドでは未確認 |
+| 2026-12-25 | [PR](https://github.com/kenta2107sub-star/MyBooksMemo/pull/10)を`main`へマージした（`2279dfe`） |
+| 2026-12-25 | ユーザー承認：クラウドの動作確認の結果を`progress.md`に記録し、`claude/keen-hopper-ljsjhl`へコミット、pushしてPRを作る（この1件の承認。マージは含まない） |
+| 2026-12-25 | Claude Codeのクラウドのセッション（`2279dfe`、Linux）で動作を確認した。`CLAUDE.md`は開始時に読み込まれ、フックは`npm ci`の成功を表示し、`workers/node_modules`に導入済みの印（`package-lock.json`と同じ内容）を残した。Node.jsはv22.24.0（条件は22.19.0以上）。`workers/`で`npm run typecheck`が成功、`npm test`は58件成功、`npx wrangler deploy --dry-run`が成功（デプロイはしていない）。3つの検査の間に`workers.cloudflare.com`への接続が1件、クラウドの通信制限で拒否されたが、検査はどれも正常に終了した。セッション再開時にフックが`npm ci`を飛ばす動きは、クラウドでは未確認 |
 
 ---
 
@@ -330,7 +334,7 @@ XCTest 68件がすべて成功（iOS 17.2のシミュレータ）。4画面の�
 
 <!-- セッション再開時にここを読めばすぐに作業を再開できる状態にする -->
 
-1. `codex/claude-code-cloud-setup`のPRを確認し、本人がマージを判断する。マージ後、Claude Codeのクラウドの最初のセッションで、`CLAUDE.md`の読み込み、`npm ci`のフック、`node --version`（22.19.0以上）、`workers/`の型検査とテストを確かめる
+1. `claude/keen-hopper-ljsjhl`のPR（クラウドの動作確認の記録）を確認し、本人がマージを判断する
 2. 初回のカメラ許可の直後に「利用できません」と出ないかは未確認。確かめるにはアプリの入れ直しが要り、登録済みのデータが消えるため、別の端末へ入れる機会などに見る
 
 承認なしの追加のPush・PR、マージ、App Store公開、Codex Cloud操作は行わない
