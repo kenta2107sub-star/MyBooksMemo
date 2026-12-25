@@ -51,8 +51,8 @@ struct BookDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(BookTheme.background.ignoresSafeArea())
-        .navigationTitle(viewModel.book.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.inline)  // 本のタイトルは直下のヘッダーに出すため、ここには表示しない
+        .toolbarRole(.editor)  // 見出しがないと戻るボタンに前の画面名が出るため、「＜」だけにする
         .sheet(item: $memoEditorRequest) { request in
             MemoEditorView(
                 book: viewModel.book,

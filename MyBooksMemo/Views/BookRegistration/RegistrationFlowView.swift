@@ -10,7 +10,7 @@ private enum RegistrationRoute: Hashable {
 /// basic_design.mdはSCR-02/03/04をそれぞれ独立画面として定義しているが、
 /// いずれも「1回のsheet提示の中でpushして進む」フローのため、
 /// このコンテナが内部にNavigationStackを持ち、入口（スキャン or 手入力）に応じて
-/// ルート画面を出し分ける。「✕ キャンセル」はスタックの深さによらず
+/// ルート画面を出し分ける。「キャンセル」はスタックの深さによらず
 /// フロー全体（sheet）を閉じてSCR-01へ戻る（basic_design.mdの各画面の記述に準拠）。
 struct RegistrationFlowView: View {
     enum EntryPoint: Identifiable {
@@ -41,6 +41,7 @@ struct RegistrationFlowView: View {
                     case .manualEntry(let draft):
                         ManualEntryFormView(
                             initialDraft: draft,
+                            isPushed: true,
                             onSaved: { finalDraft in complete(with: finalDraft) },
                             onCancel: { dismiss() }
                         )
