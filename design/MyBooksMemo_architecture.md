@@ -120,7 +120,7 @@ iOSアプリはGemini APIキーを一切保持しない。(A)のNDL APIルート
 `/chat`・`/summarize`・`/advice`は同一の認証・エラーハンドリングパターンを共有する。差分は末尾の表を参照。
 
 ```
-[iOS: AIChatViewModel / SummaryViewModel / MemoEditorViewModel・AIChatViewModel（FR-09トリガー元）]
+[iOS: AIChatViewModel / SummaryViewModel / BookDetailViewModel（FR-09の生成。メモの保存時と対話終了時）]
      │ CloudflareWorkersClient.chat(...) / .summarize(...) / .generateAdvice(...)
      │ POST {CLOUDFLARE_WORKERS_URL}/chat  or  /summarize  or  /advice
      │ Header: X-Shared-Secret: {WORKERS_SHARED_SECRET}
@@ -151,7 +151,7 @@ iOSアプリはGemini APIキーを一切保持しない。(A)のNDL APIルート
     （画面遷移をブロックしないバックグラウンド処理。2.3補足参照）
 ```
 
-> `/advice`（FR-09）は`/chat`・`/summarize`と異なり、ユーザーの明示操作（ボタン押下）を起点とせず、SCR-06「いいえ」選択時・SCR-07対話終了時に**自動的に**バックグラウンドでトリガーされる。レスポンス待機中も画面遷移をブロックしない点が最大の差分（詳細は末尾の差分表を参照）。
+> `/advice`（FR-09）は`/chat`・`/summarize`と異なり、ユーザーの明示操作（ボタン押下）を起点とせず、メモの保存時（SCR-06を閉じた時）・SCR-07対話終了時に**自動的に**バックグラウンドでトリガーされる。レスポンス待機中も画面遷移をブロックしない点が最大の差分（詳細は末尾の差分表を参照）。
 
 #### 処理の補足
 
@@ -160,7 +160,7 @@ iOSアプリはGemini APIキーを一切保持しない。(A)のNDL APIルート
 | バーコードスキャン | VisionKit `DataScannerViewController.startScanning()` | なし（デバイスローカル処理） |
 | 書誌情報取得（FR-01） | `NDLSearchService.fetchBookInfo(isbn:)` → NDL SRU API `GET /api/sru` | 認証不要（個人・非営利利用） |
 | 手入力登録（FR-02） | `ManualEntryFormViewModel.save()` → SwiftData `insert(Book)` | なし（ローカル処理） |
-| メモ記録（FR-03） | `MemoEditorViewModel.save()` → SwiftData `insert`/`update(MemoEntry)` | なし（ローカル処理） |
+| メモ記録（FR-03） | `MemoEditorViewModel.close()` → SwiftData `insert`/`update(MemoEntry)` | なし（ローカル処理） |
 | AI対話（FR-04） | `CloudflareWorkersClient.chat()` → Workers `POST /chat` → `lib/gemini.ts` → Gemini API | `X-Shared-Secret`ヘッダー（Workers側）＋`GEMINI_API_KEY`（Workers→Gemini間） |
 | 要約生成（FR-05） | `CloudflareWorkersClient.summarize()` → Workers `POST /summarize` → `lib/gemini.ts` → Gemini API | 同上 |
 | アドバイス生成（FR-09） | `CloudflareWorkersClient.generateAdvice()` → Workers `POST /advice` → `lib/gemini.ts` → Gemini API | 同上 |
@@ -170,7 +170,7 @@ iOSアプリはGemini APIキーを一切保持しない。(A)のNDL APIルート
 
 | 項目 | `POST /chat`（FR-04） | `POST /summarize`（FR-05） | `POST /advice`（FR-09） |
 |---|---|---|---|
-| 呼び出しタイミング | AI対話の各ターン（往復のたび） | 「要約を作成する」ボタンタップ時のみ | メモ保存後、対話スキップ時（SCR-06「いいえ」）または対話終了時（SCR-07終了）に自動トリガー |
+| 呼び出しタイミング | AI対話の各ターン（往復のたび） | 「要約を作成する」ボタンタップ時のみ | メモの内容を変えて保存した時（SCR-06を閉じた時）と、対話終了時（SCR-07終了）に自動トリガー |
 | トリガー主体 | ユーザー操作（回答送信） | ユーザー操作（ボタンタップ） | アプリ側の自動トリガー（ユーザーの追加操作は不要） |
 | リクエストボディ | `bookTitle`・`memoContent`・`conversationHistory` | `bookTitle`・`memos`（日付＋本文の配列）・`conversationLogs` | `bookTitle`・`memoContent`・`conversationTurns`（対話ログがない場合は空配列） |
 | レスポンス | 次の質問テキスト1件 | 要約テキスト1件 | アドバイステキスト1件 |
@@ -220,11 +220,11 @@ MyBooksMemo/
 │   └── AIChat/
 │       └── AIChatView.swift                 # SCR-07 AI対話画面（チャットUI、常時「終了する」ボタン表示）
 ├── ViewModels/
-│   ├── BookshelfViewModel.swift             # 本棚一覧の取得・本単位削除（カスケード）ロジック
+│   ├── BookshelfViewModel.swift             # 本棚一覧の取得・本単位削除（カスケード）ロジック・直接メモを書く本の選択
 │   ├── BookRegistrationViewModel.swift      # スキャン結果処理・NDL API呼び出し・登録保存
 │   ├── ManualEntryFormViewModel.swift       # 手入力フォームのバリデーション・保存
 │   ├── BookDetailViewModel.swift            # メモ一覧取得・当日メモ判定・メモ単位削除（同日ConversationLog連動削除）。「今日のアドバイス」付箋（常時表示）の状態判定（未生成/生成中/生成成功/生成失敗、FR-09）・再試行トリガーも担う。生成中・失敗の状態は同じファイルの`AdviceGenerationStore`が画面をまたいで保持する（アプリ終了で消える）
-│   ├── MemoEditorViewModel.swift            # メモ本文バリデーション・保存（新規/上書き判定）。DLG-04「いいえ」選択時、`CloudflareWorkersClient.generateAdvice()`をバックグラウンドでトリガーする（FR-09、画面遷移はブロックしない）
+│   ├── MemoEditorViewModel.swift            # 紙の文字列と項目の変換、閉じたときの保存（新規/上書き/変更なしの判定）。保存の結果はBookDetailViewModelへ渡し、アドバイス生成（FR-09）はそちらで行う
 │   ├── AIChatViewModel.swift                # /chat呼び出し・往復管理・終了条件判定（5往復 or 終了ボタン）。対話終了時、`CloudflareWorkersClient.generateAdvice()`をバックグラウンドでトリガーする（FR-09、画面遷移はブロックしない）
 │   └── SummaryViewModel.swift               # /summarize呼び出し・cachedSummary表示/更新
 ├── Services/
@@ -232,6 +232,7 @@ MyBooksMemo/
 │   ├── NDLSearchService.swift               # 国立国会図書館サーチAPI（SRU）呼び出し・XMLパース（dc:title/dc:creator/書影抽出）
 │   └── CloudflareWorkersClient.swift        # Cloudflare Workers `/chat`・`/summarize`・`/advice`呼び出し。X-Shared-Secretヘッダー付与
 ├── Utilities/
+│   ├── PaperTextEditor.swift                # SCR-06の1枚の紙（UITextViewのUIViewRepresentableラッパー）
 │   ├── Config.swift                         # Info.plist経由でCLOUDFLARE_WORKERS_URL・WORKERS_SHARED_SECRETを読み取る（7章参照）
 │   └── APIError.swift                       # 共通エラー型（timeout/network/unauthorized/rateLimited/inputTooLong/serverError/decodingError）。FR-06のエラーメッセージトーン統一に対応
 ├── Resources/

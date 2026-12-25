@@ -386,20 +386,22 @@ final class CloudflareWorkersClientTests: XCTestCase {
     }
 
     @MainActor
-    func test_AIChatViewModel_往復0件で終了した場合はログを保存しない() async throws {
+    func test_AIChatViewModel_往復0件で終了した場合はログを保存せずアドバイスも生成しない() async throws {
+        var adviceRequestCount = 0
         URLProtocolStub.stubs["/chat"] = .init(
             statusCode: 200,
             data: Data(#"{"question":"Q1"}"#.utf8),
             error: nil,
             delay: 0.2
         )
-        let (viewModel, context, _, _) = try makeChatViewModel()
+        let (viewModel, context, _, _) = try makeChatViewModel { _ in adviceRequestCount += 1 }
         await waitUntil { URLProtocolStub.requestedPaths == ["/chat"] }
         viewModel.endConversation()
         try await Task.sleep(nanoseconds: 300_000_000)
 
         XCTAssertTrue(try context.fetch(FetchDescriptor<ConversationLog>()).isEmpty)
         XCTAssertTrue(viewModel.messages.isEmpty)
+        XCTAssertEqual(adviceRequestCount, 0)
     }
 
     @MainActor

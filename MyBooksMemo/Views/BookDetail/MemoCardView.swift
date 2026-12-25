@@ -1,11 +1,11 @@
 import SwiftUI
 
 // SCR-05：メモ一覧タブの1枚。付箋風の日付バッジ＋本文プレビュー（箇条書き）＋
-// 右上の常設アイコン3つ（振り返り・編集・削除）で構成する。
+// 右上の操作（AIと話す／対話を見る・編集・削除）で構成する。
 // Listの行として使うため、カードらしい見た目（余白・角丸・陰影・方眼罫線）を自前で描く。
 struct MemoCardView: View {
     let memo: MemoEntry
-    /// 同一book・同一dateのConversationLog。nilの場合は振り返りアイコンを非活性にする（FR-08）
+    /// 同一book・同一dateのConversationLog。nilなら「AIと話す」（FR-04）、あれば「対話を見る」（FR-08）を表示する
     let conversationLog: ConversationLog?
     /// FR-09：「今日のアドバイス」の表示状態。detailed_design.md 1-4によりモデルからは除去され、
     /// BookDetailViewModel.adviceDisplayState(for:)から呼び出し側（MemoListView）経由で渡される
@@ -13,6 +13,9 @@ struct MemoCardView: View {
     /// 「今日のアドバイス」付箋の背景色（basic_design.md 5.2、2026-08-18更新：メモ一覧の表示順に
     /// 応じた4色ローテーション）。呼び出し側（MemoListView）がインデックスから算出して渡す
     var adviceBackgroundColor: Color = BookTheme.adviceColorRotation[0]
+    /// 保存で足した項目。数秒だけ色を付ける（FR-03）
+    var highlightedItemIndices: Set<Int> = []
+    var onTalk: () -> Void
     var onReflect: (ConversationLog) -> Void
     var onEdit: () -> Void
     var onDeleteRequested: () -> Void
@@ -23,35 +26,20 @@ struct MemoCardView: View {
         GregorianDateFormatter.string(from: memo.date, format: "yyyy/MM/dd")
     }
 
-    private var hasConversationLog: Bool { conversationLog != nil }
-
     var body: some View {
         // basic_design.md Section 4 SCR-05：メモ本文プレビューと「今日のアドバイス」付箋の間隔を
         // 24pt（8pt→16pt→24ptと段階的に拡大。2026-08-13再確定）にするため、カード内の縦spacingを24ptにする
         VStack(alignment: .leading, spacing: 24) {
-            HStack(alignment: .top, spacing: 8) {
-                dateBadge
-
-                Spacer(minLength: 8)
-
-                HStack(spacing: 0) {
-                    iconButton(
-                        systemName: "bubble.left.and.bubble.right",
-                        isEnabled: hasConversationLog,
-                        accessibilityLabel: hasConversationLog ? "AI対話ログを振り返る" : "この日はAI対話ログがありません"
-                    ) {
-                        if let conversationLog {
-                            onReflect(conversationLog)
-                        }
-                    }
-
-                    iconButton(systemName: "pencil", accessibilityLabel: "このメモを編集") {
-                        onEdit()
-                    }
-
-                    iconButton(systemName: "trash", accessibilityLabel: "このメモを削除") {
-                        onDeleteRequested()
-                    }
+            // 大きな文字サイズで横に収まらないときは、日付と操作を2段に分ける
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 8) {
+                    dateBadge
+                    Spacer(minLength: 8)
+                    actions
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    dateBadge
+                    actions
                 }
             }
 
@@ -67,6 +55,43 @@ struct MemoCardView: View {
         .notebookCardStyle()
     }
 
+    private var actions: some View {
+        HStack(spacing: 0) {
+            talkButton
+
+            iconButton(systemName: "pencil", accessibilityLabel: "このメモを編集") {
+                onEdit()
+            }
+
+            iconButton(systemName: "trash", accessibilityLabel: "このメモを削除") {
+                onDeleteRequested()
+            }
+        }
+    }
+
+    private var talkButton: some View {
+        Button {
+            if let conversationLog {
+                onReflect(conversationLog)
+            } else {
+                onTalk()
+            }
+        } label: {
+            Text(conversationLog == nil ? "AIと話す" : "対話を見る")
+                .font(BookTheme.button(.footnote))
+                .fontWeight(.semibold)
+                .foregroundStyle(BookTheme.primary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .background(BookTheme.cardBackground, in: Capsule())
+                .overlay(Capsule().strokeBorder(BookTheme.primary, lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 本文プレビュー（箇条書き、2026-08-18更新・再調整）
 
     // basic_design.md Section 4 SCR-05：`contentItems`の各要素を先頭に「・」を付けた箇条書きで
@@ -74,7 +99,7 @@ struct MemoCardView: View {
     // （省略記号による切り詰めは行わない）。カード全体の高さは項目数・文字量に応じて可変とする
     private var contentPreview: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(memo.contentItems.enumerated()), id: \.offset) { _, item in
+            ForEach(Array(memo.contentItems.enumerated()), id: \.offset) { index, item in
                 HStack(alignment: .top, spacing: 6) {
                     Text("・")
                         .font(BookTheme.body)
@@ -84,6 +109,8 @@ struct MemoCardView: View {
                         .foregroundStyle(BookTheme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BookTheme.secondary.opacity(highlightedItemIndices.contains(index) ? 0.33 : 0))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +223,6 @@ struct MemoCardView: View {
 
     private func iconButton(
         systemName: String,
-        isEnabled: Bool = true,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) -> some View {
@@ -206,18 +232,18 @@ struct MemoCardView: View {
                 .frame(width: 44, height: 44)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(isEnabled ? BookTheme.primary : BookTheme.textSecondary.opacity(0.35))
-        .disabled(!isEnabled)
+        .foregroundStyle(BookTheme.primary)
         .accessibilityLabel(accessibilityLabel)
     }
 }
 
-#Preview("振り返り活性（対話ログあり）") {
+#Preview("対話を見る（対話ログあり）") {
     let book = PreviewData.makeBooks()[1]
     return MemoCardView(
         memo: book.memoEntries[1],
         conversationLog: book.conversationLogs.first,
         adviceDisplayState: .success(book.memoEntries[1].dailyAdvice ?? ""),
+        onTalk: {},
         onReflect: { _ in },
         onEdit: {},
         onDeleteRequested: {},
@@ -227,12 +253,13 @@ struct MemoCardView: View {
     .background(BookTheme.background)
 }
 
-#Preview("振り返り非活性（対話ログなし・アドバイス生成失敗）") {
+#Preview("AIと話す（対話ログなし・アドバイス生成失敗）") {
     let book = PreviewData.makeBooks()[1]
     return MemoCardView(
         memo: book.memoEntries[0],
         conversationLog: nil,
         adviceDisplayState: .failed(.apiFailure),
+        onTalk: {},
         onReflect: { _ in },
         onEdit: {},
         onDeleteRequested: {},
@@ -248,6 +275,7 @@ struct MemoCardView: View {
         memo: book.memoEntries[2],
         conversationLog: nil,
         adviceDisplayState: .generating,
+        onTalk: {},
         onReflect: { _ in },
         onEdit: {},
         onDeleteRequested: {},
@@ -264,6 +292,7 @@ struct MemoCardView: View {
         memo: memo,
         conversationLog: nil,
         adviceDisplayState: .notTriggered,
+        onTalk: {},
         onReflect: { _ in },
         onEdit: {},
         onDeleteRequested: {},

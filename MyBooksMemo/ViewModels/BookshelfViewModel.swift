@@ -23,6 +23,18 @@ final class BookshelfViewModel {
 
     var isEmpty: Bool { books.isEmpty }
 
+    /// 画面下部のボタンで開く本。最も新しい日付のメモがある本を選ぶ。
+    /// メモは日付しか持たないため、同じ日に2冊以上書いた場合は最後に保存した本を優先する。
+    /// どの本にもメモがなければ、最後に登録した本にする
+    func quickMemoBook(lastWrittenBookID: String) -> Book? {
+        let latestDates = books.compactMap { book in
+            book.memoEntries.map(\.date).max().map { (book: book, date: $0) }
+        }
+        guard let newest = latestDates.map({ $0.date }).max() else { return books.first }
+        let candidates = latestDates.filter { $0.date == newest }.map { $0.book }
+        return candidates.first { $0.id.uuidString == lastWrittenBookID } ?? candidates.first
+    }
+
     /// SCR-02/03/04からの登録完了時に呼ばれる（FR-01・FR-02）
     func addBook(_ book: Book) {
         context.insert(book)
