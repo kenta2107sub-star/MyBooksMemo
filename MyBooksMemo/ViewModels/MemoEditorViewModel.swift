@@ -102,9 +102,18 @@ final class MemoEditorViewModel {
         )
     }
 
+    /// 「キャンセル」で閉じるときに呼ぶ。書いた内容を保存せず、背面へ回ったときに保存した書きかけも
+    /// 開いた時点の状態へ戻す。この後の`close`と`persistDraft`は何もしない
+    func cancel(context: ModelContext) {
+        guard !hasClosed else { return }
+        hasClosed = true
+        restoreOriginal(context: context)
+    }
+
     /// 保存する内容があるか。すべて消した場合は、既存のメモを守るため「変更なし」とみなす。
-    /// 以前の版で1項目の中に改行を入れたメモも、書き換えなければ項目を分けない
-    private var hasChanges: Bool {
+    /// 以前の版で1項目の中に改行を入れたメモも、書き換えなければ項目を分けない。
+    /// 「キャンセル」で破棄の確認を出すかどうかにも使う
+    var hasChanges: Bool {
         let items = Self.items(from: text)
         guard !items.isEmpty else { return false }
         return items != Self.items(from: (originalItems ?? []).joined(separator: "\n"))

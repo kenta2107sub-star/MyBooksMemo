@@ -4,6 +4,7 @@ import SwiftUI
 // 対応FR：FR-03
 // 2026-12-26更新：項目ごとのフォーム・保存ボタン・保存後の確認ダイアログ（DLG-04）を廃止し、
 // 1枚の紙に書いて閉じたら保存する方式に変更した。「完了」でも、下へ払って閉じても保存する。
+// 2026-12-29更新：保存せずに閉じる「キャンセル」を追加した。書き換えた内容があれば確認する（DLG-05）。
 // 保存後の通知とアドバイス生成（FR-09）は、`onClose`で結果を受け取ったSCR-05が行う。
 @MainActor
 struct MemoEditorView: View {
@@ -11,8 +12,9 @@ struct MemoEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: MemoEditorViewModel
+    @State private var isConfirmingDiscard = false
 
-    /// 画面を閉じたときに1回だけ呼ばれる
+    /// 画面を閉じたときに1回だけ呼ばれる。「キャンセル」で閉じたときは呼ばれない
     var onClose: (MemoEditorOutcome) -> Void
 
     /// `referenceDate`省略時は当日（本棚と本詳細のボタンからの遷移）。
@@ -45,6 +47,16 @@ struct MemoEditorView: View {
             .navigationTitle(viewModel.screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("キャンセル") {
+                        if viewModel.hasChanges {
+                            isConfirmingDiscard = true
+                        } else {
+                            discard()
+                        }
+                    }
+                    .foregroundStyle(BookTheme.primary)
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完了") {
                         finish()
@@ -54,14 +66,25 @@ struct MemoEditorView: View {
                     .foregroundStyle(BookTheme.primary)
                 }
             }
+            .alert("書いた内容を破棄しますか？", isPresented: $isConfirmingDiscard) {
+                Button("破棄する", role: .destructive) { discard() }
+                Button("編集を続ける", role: .cancel) {}
+            } message: {
+                Text("この画面で書いた内容は保存されず、元に戻せません")
+            }
         }
         .presentationDragIndicator(.visible)
         .onChange(of: scenePhase) { _, phase in
             // 背面にいる間にアプリが終了しても、書きかけを失わない
             if phase != .active { viewModel.persistDraft(context: modelContext) }
         }
-        // 下へ払って閉じた場合。「完了」で保存済みなら何もしない
+        // 下へ払って閉じた場合。「完了」で保存済みか、「キャンセル」で破棄済みなら何もしない
         .onDisappear { finish() }
+    }
+
+    private func discard() {
+        viewModel.cancel(context: modelContext)
+        dismiss()
     }
 
     private func finish() {

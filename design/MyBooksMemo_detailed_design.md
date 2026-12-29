@@ -460,7 +460,7 @@ MyBooksMemo/
 │   ├── BookDetail/
 │   │   ├── BookDetailView.swift             # 【流用】UIロジックは変更不要
 │   │   ├── MemoListView.swift               # 【流用】UIロジックは変更不要
-│   │   ├── MemoEditorView.swift             # 【変更】1枚の紙に書く画面。「完了」・下へ払う操作・背面への移動で保存する
+│   │   ├── MemoEditorView.swift             # 【変更】1枚の紙に書く画面。「完了」・下へ払う操作・背面への移動で保存し、「キャンセル」で破棄する
 │   │   └── SummaryView.swift                # 【変更・追加】要約生成を実API呼び出しに。ERR-12/13/14のエラー表示UIを新規追加（現モックには存在しない）
 │   └── AIChat/
 │       └── AIChatView.swift                 # 【変更】固定質問リストを実/chat呼び出しに、モック用エラープレビューUIを除去
@@ -656,6 +656,8 @@ var text: String                                        // 紙の文字列。既
 static func items(from text: String) -> [String]        // 改行で分け、空白だけの行を除く
 func persistDraft(context: ModelContext)                // 背面へ回るとき。画面は開いたまま
 func close(context: ModelContext) -> MemoEditorOutcome? // 閉じるとき。2回目以降はnil
+func cancel(context: ModelContext)                      // 「キャンセル」。保存せず、開いた時点の状態へ戻す
+var hasChanges: Bool                                    // 保存する内容があるか。破棄の確認（DLG-05）を出す条件にも使う
 ```
 
 - `screenTitle`は、当日なら「今日のメモ」、それ以外は「メモの編集」。当日かどうかは画面を開いた時点で決める
@@ -663,6 +665,7 @@ func close(context: ModelContext) -> MemoEditorOutcome? // 閉じるとき。2�
 - 変更の有無は、開いた時点の`contentItems`を同じ規則で項目に分けて比べる。改行を含む古い項目は、書き換えなければ分けない
 - 変更なし・空で閉じた場合は、`persistDraft`で保存した書きかけを開いた時点の状態へ戻す
 - 「完了」と下へ払う操作の両方を1か所で扱うため、`MemoEditorView`は`onDisappear`からも`close`を呼ぶ。結果は`onClose`で呼び出し元へ1回だけ渡す
+- `cancel`は`close`と同じ「閉じた」印を付けるため、その後に`onDisappear`から呼ばれる`close`は`nil`を返し、`onClose`は呼ばれない。このため、通知・アドバイス生成・SCR-05への切り替えは起きず、開く前の画面に戻る（2026-12-29追加）
 
 **`PaperTextEditor`（2026-12-26追加）**：SwiftUIの`TextEditor`では行頭の印とカーソルの位置を扱えないため、`UITextView`（TextKit 1）を`UIViewRepresentable`で包む。「・」は`caretRect(for:)`で求めた各項目の先頭の行に、ラベルとして置く。日本語の変換中は、外から文字列を書き換えない。ウィンドウに載った時点で1回だけフォーカスする。
 

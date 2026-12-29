@@ -103,6 +103,60 @@ final class MemoEditorFlowTests: XCTestCase {
         XCTAssertEqual(memo.contentItems, ["元の内容"])
     }
 
+    // MARK: - キャンセル
+
+    func test_キャンセルすると書いた内容を保存しない() throws {
+        let newEditor = MemoEditorViewModel(book: book)
+        newEditor.text = "書いたが不要"
+        newEditor.cancel(context: context)
+        XCTAssertNil(newEditor.close(context: context), "画面が消えるときの保存は動かない")
+        newEditor.persistDraft(context: context)
+        XCTAssertTrue(try fetchMemos().isEmpty)
+
+        let memo = try addMemo(["元の内容"], advice: "前の助言", to: book)
+        let editor = MemoEditorViewModel(book: book)
+        editor.text = "書き換えた内容"
+        editor.cancel(context: context)
+        XCTAssertNil(editor.close(context: context))
+        XCTAssertEqual(memo.contentItems, ["元の内容"])
+        XCTAssertEqual(memo.dailyAdvice, "前の助言")
+    }
+
+    func test_背面で保存した書きかけもキャンセルで開く前へ戻る() throws {
+        let newEditor = MemoEditorViewModel(book: book)
+        newEditor.text = "書きかけ"
+        newEditor.persistDraft(context: context)
+        XCTAssertEqual(try fetchMemos().count, 1)
+        newEditor.cancel(context: context)
+        XCTAssertTrue(try fetchMemos().isEmpty)
+        XCTAssertTrue(book.memoEntries.isEmpty)
+
+        let memo = try addMemo(["元の内容"], to: book)
+        let editor = MemoEditorViewModel(book: book)
+        editor.text += "書きかけ"
+        editor.persistDraft(context: context)
+        XCTAssertEqual(memo.contentItems, ["元の内容", "書きかけ"])
+        editor.cancel(context: context)
+        XCTAssertEqual(memo.contentItems, ["元の内容"])
+    }
+
+    func test_失う内容があるときだけ破棄の確認を出す() throws {
+        let newEditor = MemoEditorViewModel(book: book)
+        XCTAssertFalse(newEditor.hasChanges)
+        newEditor.text = "\n 　"
+        XCTAssertFalse(newEditor.hasChanges)
+        newEditor.text = "一言"
+        XCTAssertTrue(newEditor.hasChanges)
+
+        try addMemo(["元の内容"], to: book)
+        let editor = MemoEditorViewModel(book: book)
+        XCTAssertFalse(editor.hasChanges)
+        editor.text += "書き足し"
+        XCTAssertTrue(editor.hasChanges)
+        editor.text = ""
+        XCTAssertFalse(editor.hasChanges, "すべて消しただけなら、閉じても元のメモが残る")
+    }
+
     // MARK: - 閉じた後の通知とアドバイス
 
     func test_内容が変わったときだけアドバイスを作り直す() async throws {
