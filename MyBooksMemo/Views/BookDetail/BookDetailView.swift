@@ -1,7 +1,8 @@
 import SwiftUI
 
 // SCR-05：本詳細画面（メモ一覧タブ・要約タブの親コンテナ）。
-// 対応FR：FR-03（メモ一覧）, FR-07（メモの削除）, FR-05（要約タブ＝SCR-08）, FR-08（AI対話ログの振り返り閲覧）
+// 対応FR：FR-03（メモ一覧）, FR-04（AI対話の開始）, FR-07（メモの削除）, FR-05（要約タブ＝SCR-08）,
+// FR-08（AI対話ログの振り返り閲覧）
 // @MainActor：`BookDetailViewModel`・`SummaryViewModel`が`@MainActor`のため、`body`以外の
 // 算出プロパティからも安全に参照できるよう、View全体をMainActorに揃える。
 @MainActor
@@ -13,10 +14,17 @@ struct BookDetailView: View {
     // 日付を別の@Stateに置いて`.sheet(isPresented:)`で開くと、bodyがその値を読んでいないため
     // 最初の1回だけ変更前の日付が編集画面に渡る。日付ごと`.sheet(item:)`で渡して防ぐ。
     @State private var memoEditorRequest: MemoEditorRequest?
-    // FR-08：振り返りアイコンから開くConversationLog。nilでない間だけSCR-07を読み取り専用で表示する
-    @State private var reflectingLog: ConversationLog?
+    /// FR-04：「AIと話す」を押したメモ。nilでない間だけSCR-07を通常モードで表示する
+    @State private var chatMemo: MemoEntry?
+    /// FR-08：「対話を見る」から開く記録。nilでない間だけSCR-07を読み取り専用で表示する
+    @State private var reflection: Reflection?
+    /// 振り返りの画面が閉じ終わってから、このメモの対話を始める
+    @State private var memoToTalkAgain: MemoEntry?
+    /// 本棚から直接メモを書いて来た場合の結果。最初の表示で1回だけ使う
+    @State private var pendingOutcome: MemoEditorOutcome?
 
-    init(book: Book) {
+    init(book: Book, editorOutcome: MemoEditorOutcome? = nil) {
+        _pendingOutcome = State(initialValue: editorOutcome)
         _viewModel = State(initialValue: BookDetailViewModel(book: book))
         _summaryViewModel = State(initialValue: SummaryViewModel(book: book))
     }
@@ -35,13 +43,20 @@ struct BookDetailView: View {
                     MemoListView(
                         viewModel: viewModel,
                         onWriteToday: {
+                            viewModel.dismissNotice()
                             memoEditorRequest = MemoEditorRequest(referenceDate: .now)
                         },
                         onEditMemo: { memo in
+                            viewModel.dismissNotice()
                             memoEditorRequest = MemoEditorRequest(referenceDate: memo.date)
                         },
-                        onReflect: { log in
-                            reflectingLog = log
+                        onTalk: { memo in
+                            viewModel.dismissNotice()
+                            chatMemo = memo
+                        },
+                        onReflect: { memo, log in
+                            viewModel.dismissNotice()
+                            reflection = Reflection(memo: memo, log: log)
                         }
                     )
                 case .summary:
@@ -57,14 +72,29 @@ struct BookDetailView: View {
             MemoEditorView(
                 book: viewModel.book,
                 referenceDate: request.referenceDate,
-                onAdviceNeeded: { memo in
-                    viewModel.triggerAdviceGeneration(for: memo, context: modelContext)
+                onClose: { outcome in
+                    viewModel.handle(outcome, context: modelContext)
                 }
             )
         }
-        // FR-08：振り返りアイコン→SCR-07読み取り専用モード。dismiss制限なし（basic_design.md 画面一覧）
-        .sheet(item: $reflectingLog) { log in
-            AIChatView(conversationLog: log)
+        // FR-04：「AIと話す」→SCR-07通常モード
+        .sheet(item: $chatMemo) { memo in
+            AIChatView(book: viewModel.book, memo: memo) { memo in
+                viewModel.triggerAdviceGeneration(for: memo, context: modelContext)
+            }
+        }
+        // FR-08：「対話を見る」→SCR-07読み取り専用モード。dismiss制限なし（basic_design.md 画面一覧）
+        .sheet(item: $reflection, onDismiss: startTalkingAgain) { reflection in
+            AIChatView(conversationLog: reflection.log) {
+                memoToTalkAgain = reflection.memo
+                self.reflection = nil
+            }
+        }
+        .sensoryFeedback(.success, trigger: viewModel.savedCount)
+        .onAppear {
+            guard let outcome = pendingOutcome else { return }
+            pendingOutcome = nil
+            viewModel.handle(outcome, context: modelContext)
         }
         .alert(
             "このメモを削除しますか？",
@@ -82,6 +112,12 @@ struct BookDetailView: View {
         } message: { _ in
             Text("同じ日のAI対話ログも削除され、元に戻せません")
         }
+    }
+
+    private func startTalkingAgain() {
+        guard let memo = memoToTalkAgain else { return }
+        memoToTalkAgain = nil
+        chatMemo = memo
     }
 
     // ヘッダー領域：書影・タイトル・著者（タブ切り替えに関わらず常時表示）
@@ -114,6 +150,13 @@ struct BookDetailView: View {
 private struct MemoEditorRequest: Identifiable {
     let id = UUID()
     let referenceDate: Date
+}
+
+/// FR-08で見返す対話と、その日のメモ
+private struct Reflection: Identifiable {
+    let memo: MemoEntry
+    let log: ConversationLog
+    var id: UUID { log.id }
 }
 
 /// SCR-05のタブ（メモ一覧／要約）。ネイティブのSegmentedPickerではなく、

@@ -31,7 +31,7 @@ enum ChatPreviewError: String, CaseIterable, Identifiable {
 // SCR-07は通常モード（FR-04）と読み取り専用モード（FR-08）を同一Viewから出し分ける。
 // basic_design.md「読み取り専用モードでは新しい画面IDは作らず、モード切り替えパラメータを追加する」に対応。
 enum AIChatMode: Equatable {
-    /// FR-04：メモ保存直後にGemini APIとの対話を行う
+    /// FR-04：メモカードの「AIと話す」から、Gemini APIとの対話を行う
     case interactive
     /// FR-08：保存済みConversationLogを見返すだけのモード。API通信は一切発生しない
     case readOnly
@@ -65,12 +65,14 @@ final class AIChatViewModel {
     private var lastQuestionText = ""
     private var pendingTurns: [ConversationTurn] = []
     private var hasSaved = false
+    /// この対話の記録を保存したか。1往復もなければ`false`のまま
+    private var hasSavedLog = false
     private var hasTriggeredAdvice = false
     private var hasStarted = false
 
     /// 唯一の呼び出し元`AIChatView.init(book:memo:onAdviceNeeded:)`は`@MainActor`のViewのため、
     /// この初期化子を`nonisolated`にする必要はない。
-    /// 通常モード（FR-04）：メモ保存後にSCR-06から遷移してくる対話フロー
+    /// 通常モード（FR-04）：SCR-05のメモカードから始める対話フロー
     init(book: Book, memo: MemoEntry, context: ModelContext, onAdviceNeeded: @escaping (MemoEntry) -> Void) {
         self.mode = .interactive
         self.book = book
@@ -241,6 +243,7 @@ final class AIChatViewModel {
         guard !hasSaved, let book, let memo, let modelContext else { return nil }
         hasSaved = true
         guard hasAtLeastOneTurn else { return nil }
+        hasSavedLog = true
 
         // 対話の記録は1冊1日1件とし、同じ日に対話し直した場合は新しい内容で置き換える（FR-04 Step6）
         let sameDayLogs = book.conversationLogs.filter { Calendar.current.isDate($0.date, inSameDayAs: memo.date) }
@@ -259,11 +262,11 @@ final class AIChatViewModel {
         return log
     }
 
-    /// FR-09 トリガー経路B：対話終了時点（往復上限到達／「終了する」タップ）で、メモ内容＋対話ログ
-    /// （1ターンも成立しなければ、その日に保存済みの対話ログ。それもなければメモ内容のみ）でアドバイス生成を
-    /// バックグラウンドでトリガーする。画面遷移は生成完了を待たずに行う
+    /// FR-09 トリガー経路B：対話終了時点（往復上限到達／「終了する」タップ）で、メモ内容＋対話ログで
+    /// アドバイス生成をバックグラウンドでトリガーする。1ターンも成立しなければ、材料がメモの保存時と
+    /// 変わらないため生成しない。画面遷移は生成完了を待たずに行う
     private func triggerAdviceIfNeeded() {
-        guard !hasTriggeredAdvice, let memo else { return }
+        guard hasSavedLog, !hasTriggeredAdvice, let memo else { return }
         hasTriggeredAdvice = true
         onAdviceNeeded?(memo)
     }

@@ -45,3 +45,10 @@ final class Book {
         self.cachedSummaryGeneratedAt = cachedSummaryGeneratedAt
     }
 }
+
+extension Book {
+    /// 指定した日のメモ（1冊1日1件）
+    func memo(on date: Date) -> MemoEntry? {
+        memoEntries.first { Calendar.current.isDate($0.date, inSameDayAs: date) }
+    }
+}

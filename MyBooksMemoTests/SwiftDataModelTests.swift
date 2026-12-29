@@ -117,20 +117,19 @@ final class SwiftDataModelTests: XCTestCase {
     // （バグ修正前は MemoEditorViewModel.save() が「イニシャライザでbookを渡す→insert→book.memoEntries.append」
     // の順で処理しており、SwiftDataの内部同期が二重に走ることで
     // "Duplicate registration attempt for object with id ..." のFatal Errorでクラッシュしていた。
-    // このテストはMemoEditorViewModel.save()を実際に呼び出すことで、同じ二重登録パターンが
+    // このテストはMemoEditorViewModel.close()を実際に呼び出すことで、同じ二重登録パターンが
     // 将来再導入された場合に検知できるようにする）
-    func test_MemoEditorViewModel_save経由でも二重登録によるクラッシュが起きない() throws {
+    func test_MemoEditorViewModel_close経由でも二重登録によるクラッシュが起きない() throws {
         let book = Book(title: "本", author: "著者")
         context.insert(book)
         try context.save()
 
         let viewModel = MemoEditorViewModel(book: book, referenceDate: Date())
-        viewModel.items = [MemoFormItem(text: "気づき1")]
+        viewModel.text = "気づき1"
 
-        let savedMemo = viewModel.save(context: context)
+        _ = viewModel.close(context: context)
 
-        XCTAssertEqual(book.memoEntries.count, 1)
-        XCTAssertEqual(savedMemo.contentItems, ["気づき1"])
+        XCTAssertEqual(book.memoEntries.map(\.contentItems), [["気づき1"]])
     }
 
     // MARK: - ConversationLog CRUD

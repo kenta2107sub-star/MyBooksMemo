@@ -147,17 +147,17 @@ final class BugfixRegressionTests: XCTestCase {
     // MARK: - メモの保存
 
     @MainActor
-    func test_保存が続けて呼ばれても同じ日のメモは1件のまま() throws {
+    func test_書きかけの保存の後に閉じても同じ日のメモは1件のまま() throws {
         let context = try makeContext()
         let book = Book(title: "本", author: "著者")
         context.insert(book)
         try context.save()
         let editor = MemoEditorViewModel(book: book)
 
-        editor.items = [MemoFormItem(text: "1回目")]
-        _ = editor.save(context: context)
-        editor.items = [MemoFormItem(text: "2回目")]
-        _ = editor.save(context: context)
+        editor.text = "1回目"
+        editor.persistDraft(context: context)
+        editor.text = "2回目"
+        _ = editor.close(context: context)
 
         let memos = try context.fetch(FetchDescriptor<MemoEntry>())
         XCTAssertEqual(memos.map(\.contentItems), [["2回目"]])
@@ -177,15 +177,12 @@ final class BugfixRegressionTests: XCTestCase {
 
         let today = MemoEditorViewModel(book: book)
         XCTAssertEqual(today.screenTitle, "今日のメモ")
-        XCTAssertEqual(today.editingLabel, "本日分を編集しています")
 
         let past = MemoEditorViewModel(book: book, referenceDate: pastMemo.date)
         XCTAssertEqual(past.screenTitle, "メモの編集")
-        XCTAssertEqual(past.editingLabel, "この日のメモを編集しています")
 
         let newMemo = MemoEditorViewModel(book: Book(title: "別の本", author: "著者"))
         XCTAssertEqual(newMemo.screenTitle, "今日のメモ")
-        XCTAssertNil(newMemo.editingLabel)
     }
 
     // MARK: - 今日のアドバイス
@@ -481,7 +478,9 @@ final class BugfixRegressionTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) async {
-        for _ in 0..<200 {
+        // CIの機械が遅いと、スタブの応答でも数秒かかる。条件がそろえばすぐに戻る
+        let deadline = Date.now.addingTimeInterval(30)
+        while Date.now < deadline {
             if condition() { return }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }

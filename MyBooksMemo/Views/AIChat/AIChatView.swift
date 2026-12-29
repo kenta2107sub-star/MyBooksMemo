@@ -12,8 +12,10 @@ struct AIChatView: View {
     @State private var viewModel: AIChatViewModel
     @FocusState private var isInputFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    /// 読み取り専用モードの「もう一度話す」。通常モードでは使わない
+    private var onTalkAgain: (() -> Void)?
 
-    /// 通常モード（FR-04）：SCR-06のメモ保存後にAIと対話する
+    /// 通常モード（FR-04）：SCR-05のメモカードの「AIと話す」から対話する
     init(book: Book, memo: MemoEntry, onAdviceNeeded: @escaping (MemoEntry) -> Void = { _ in }) {
         let context = book.modelContext ?? memo.modelContext
         guard let context else {
@@ -22,8 +24,9 @@ struct AIChatView: View {
         _viewModel = State(initialValue: AIChatViewModel(book: book, memo: memo, context: context, onAdviceNeeded: onAdviceNeeded))
     }
 
-    /// 読み取り専用モード（FR-08）：SCR-05の振り返りアイコンから保存済み対話ログを見返す
-    init(conversationLog: ConversationLog) {
+    /// 読み取り専用モード（FR-08）：SCR-05の「対話を見る」から保存済み対話ログを見返す
+    init(conversationLog: ConversationLog, onTalkAgain: (() -> Void)? = nil) {
+        self.onTalkAgain = onTalkAgain
         _viewModel = State(initialValue: AIChatViewModel(conversationLog: conversationLog))
     }
 
@@ -48,6 +51,8 @@ struct AIChatView: View {
                     } else {
                         inputBar
                     }
+                } else if let onTalkAgain {
+                    talkAgainFooter(action: onTalkAgain)
                 }
             }
             .background(BookTheme.background.ignoresSafeArea())
@@ -182,6 +187,21 @@ struct AIChatView: View {
             dismiss()
         }
         .buttonStyle(PrimaryButtonStyle())
+        .padding(BookTheme.screenMargin)
+    }
+
+    // MARK: - 読み取り専用モードのフッター
+
+    /// 同じ日の対話は1件だけ残るため、始める前に置き換わることを知らせる（FR-04 Step6）
+    private func talkAgainFooter(action: @escaping () -> Void) -> some View {
+        VStack(spacing: BookTheme.spacingUnit) {
+            Button("もう一度話す", action: action)
+                .buttonStyle(SecondaryButtonStyle())
+
+            Text("前回の対話は、新しい対話に置き換わります")
+                .font(BookTheme.caption)
+                .foregroundStyle(BookTheme.textSecondary)
+        }
         .padding(BookTheme.screenMargin)
     }
 
